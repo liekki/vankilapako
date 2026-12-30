@@ -192,6 +192,29 @@ The countdown uses `serverTime` to correct for a wrong phone clock.
 - **out**: the jailor pockets the deck and the lamp goes off.
 - With the system's reduced-motion setting on, camera moves become fades.
 
+#### Excitement
+
+Tension builds with the streak. The levels are in `scene.json` under
+`excitement`, one per streak from 0 to 10, so both apps behave alike.
+
+| Streak | Added |
+| --- | --- |
+| 1 | The camera creeps towards the deck, and further on every level |
+| 2 | Sparks when a guess is right |
+| 3 | The room darkens and the lamp sways |
+| 4 | Embers rise, and there is a short pause before the card turns |
+| 5 | The deck trembles |
+| 6 | The deck glows |
+| 7 | The glow beats faster, and the jailor sweats |
+| 8 | Lightning behind the jailor |
+| 9 | Lightning close by, more often, and the longest pause before the card |
+| 10 | A burst of sparks and lightning before the door opens |
+
+- A wrong guess stops everything at once, and shakes the camera from streak 5.
+- Flashes are at least 0.6 s apart, for players sensitive to flashing light.
+- With reduced motion on, only the darkening, embers, steady glow and pauses remain.
+- Vibration grows stronger with the streak.
+
 Models are JSON: named parts, each with a pivot and a list of coloured boxes on
 an integer grid. Colours refer to one shared palette. Animation is in app code.
 

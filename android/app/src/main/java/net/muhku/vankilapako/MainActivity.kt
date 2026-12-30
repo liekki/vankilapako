@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import net.muhku.vankilapako.game.ApiClient
 import net.muhku.vankilapako.game.GameModel
+import net.muhku.vankilapako.game.GuessResult
 import net.muhku.vankilapako.game.KeystoreTokenStore
 import net.muhku.vankilapako.scene.GameScene
 import net.muhku.vankilapako.ui.GameScreen
@@ -100,12 +101,14 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
     private fun isMotionReduced() =
         Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
-    private fun vibrate(correct: Boolean) {
+    /** Correct guesses feel stronger as the streak grows. */
+    private fun vibrate(result: GuessResult) {
+        val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         val effect = when {
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.R ->
-                if (correct) HapticFeedbackConstants.KEYBOARD_TAP else HapticFeedbackConstants.LONG_PRESS
-            correct -> HapticFeedbackConstants.CONFIRM
-            else -> HapticFeedbackConstants.REJECT
+            !result.correct -> if (modern) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+            result.state.streak <= 3 -> HapticFeedbackConstants.KEYBOARD_TAP
+            result.state.streak <= 6 && modern -> HapticFeedbackConstants.CONFIRM
+            else -> HapticFeedbackConstants.LONG_PRESS
         }
         window.decorView.performHapticFeedback(effect)
     }

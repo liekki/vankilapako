@@ -26,5 +26,5 @@ for name in "$@"; do
   result=$("${ADB[@]}" shell am instrument -w -e class "$APP.PlaythroughTest#$name" "$APP.test/androidx.test.runner.AndroidJUnitRunner")
   if [ -n "$server" ]; then kill "$server"; wait "$server" || true; server=""; fi
   "${ADB[@]}" pull "/sdcard/Android/data/$APP/files/." app/build/screenshots >/dev/null 2>&1 || true
-  if grep -q '^OK' <<<"$result"; then echo "$name passed"; else echo "$name FAILED"; echo "$result"; exit 1; fi
+  if grep -q '^OK (1 test)' <<<"$result"; then echo "$name passed"; else echo "$name FAILED"; echo "$result"; exit 1; fi
 done

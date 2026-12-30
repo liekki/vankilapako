@@ -43,6 +43,22 @@ struct SceneLayout: Decodable {
     let hand: Hand
     let discard: Triple
     let card: CardSize
+    /// By streak, from 0 to the goal. See shared/tools/build-assets.mjs for what each value means.
+    let excitement: [ExcitementLevel]
+}
+
+struct ExcitementLevel: Decodable {
+    let creep: Float
+    let sparks: Int
+    let sway: Float
+    let dim: Float
+    let embers: Int
+    let tremble: Float
+    let glow: Float
+    let pulse: Float
+    let lightning: Float
+    let near: Bool
+    let suspense: Float
 }
 
 /// The files in shared/assets, which both apps use.
