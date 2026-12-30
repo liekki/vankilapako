@@ -18,6 +18,9 @@ struct GameOverlay: View {
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if DEBUG
+        .overlay(alignment: .topTrailing) { resetButton }
+        #endif
         .foregroundStyle(Color.paper)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
@@ -85,6 +88,24 @@ struct GameOverlay: View {
     }
 
     // MARK: Pieces
+
+    #if DEBUG
+    /// Below the streak panel, in the corner.
+    private var resetButton: some View {
+        Button { Task { await model.reset() } } label: {
+            Text(verbatim: "Nollaa").font(.pixel(20))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(Block(color: .night))
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canReset)
+        .opacity(model.canReset ? 1 : 0.4)
+        .accessibilityIdentifier("reset")
+        .padding(.top, 112)
+        .padding(.trailing, 20)
+    }
+    #endif
 
     private var title: some View {
         Text("Vankilapako").font(.pixel(58)).minimumScaleFactor(0.5).lineLimit(1)

@@ -2,6 +2,7 @@ package net.muhku.vankilapako.ui
 
 import android.view.SurfaceView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -36,6 +38,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -47,6 +50,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import net.muhku.vankilapako.BuildConfig
 import net.muhku.vankilapako.R
 import net.muhku.vankilapako.game.Card
 import net.muhku.vankilapako.game.CardColor
@@ -58,6 +62,7 @@ import net.muhku.vankilapako.game.GameUi
 import net.muhku.vankilapako.game.Message
 import net.muhku.vankilapako.game.Phase
 import net.muhku.vankilapako.game.Suit
+import net.muhku.vankilapako.game.canReset
 
 /** The 3D scene with text and buttons on top. `scope` runs game actions, which must outlive the gesture. */
 @Composable
@@ -75,6 +80,9 @@ fun GameScreen(model: GameModel?, surface: SurfaceView, veil: () -> Float, scope
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Overlay(ui, model, scope)
+            }
+            if (BuildConfig.DEBUG) {
+                ResetButton(ui.phase.canReset, Modifier.align(Alignment.TopEnd)) { scope.launch { model.reset() } }
             }
         }
     }
@@ -136,6 +144,20 @@ private fun ColumnScope.Overlay(ui: GameUi, model: GameModel, scope: CoroutineSc
             }
         }
     }
+}
+
+/** Only in debug builds. Below the streak panel, in the corner. */
+@Composable
+private fun ResetButton(enabled: Boolean, modifier: Modifier, reset: () -> Unit) {
+    BasicText(
+        "Nollaa",
+        modifier.safeDrawingPadding().padding(top = 112.dp, end = 20.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .testTag("reset")
+            .clickable(enabled, role = Role.Button, onClick = reset)
+            .block(Colors.night).padding(horizontal = 12.dp, vertical = 12.dp),
+        pixelStyle(20),
+    )
 }
 
 @Composable

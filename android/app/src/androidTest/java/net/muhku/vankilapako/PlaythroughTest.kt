@@ -101,6 +101,11 @@ class PlaythroughTest {
         }
         find("ending", 20)
         snapshot("8-out")
+        find("reset").click()
+        waitForTurn()
+        waitForStreak(0)
+        waitFor("a full deck", "cardsLeft") { it.text == "Kortteja jäljellä 11" }
+        snapshot("10-reset")
     }
 
     @Test fun offline() {

@@ -31,6 +31,9 @@ sealed interface Phase {
     data object Finished : Phase
 }
 
+/** Not during a guess or an animation, which would carry on into the new game. */
+val Phase.canReset get() = this == Phase.Ready || this == Phase.Finished || this is Phase.Retry || this == Phase.LoadFailed
+
 enum class Message { CORRECT, WRONG, NEW_DAY }
 
 data class GameUi(
@@ -109,6 +112,12 @@ class GameModel(
             is Phase.Retry -> send(current.guess)
             else -> Unit
         }
+    }
+
+    /** For debug builds: starts over as a new player, who gets a new deck. */
+    suspend fun reset() {
+        if (!phase.canReset) return
+        if (attempt { tokens.clear() }.isSuccess) load() else phase = Phase.LoadFailed
     }
 
     private suspend fun send(guess: Guess) {
