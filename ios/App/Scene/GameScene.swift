@@ -10,7 +10,10 @@ final class GameScene: Stage {
     /// With reduced motion, camera moves become fades through this callback (0 = clear, 1 = black).
     var setVeil: (Double) -> Void = { _ in }
     var reduceMotion = false {
-        didSet { excitement.calm = reduceMotion }
+        didSet {
+            excitement.calm = reduceMotion
+            motion.calm = reduceMotion
+        }
     }
 
     private let animator = Animator()
@@ -20,10 +23,9 @@ final class GameScene: Stage {
     private let jailor: Entity
     private let jailorParts: [String: Entity]
     private let reach = Entity() // the arm, hand and deck, which move together
-    private let fingers: Entity
     private let grip = Entity() // tilted so that cards face the player
     private let deck: CardEntity
-    private let card: CardEntity
+    private let card: FlexibleCard
     private let pile: CardEntity
     private let door: Entity
     private let exitDoor: Entity
@@ -42,9 +44,9 @@ final class GameScene: Stage {
     private var daylightLevel: Float = 0
     /// How far the camera has moved from "play" to "close".
     private var creep: Float = 0
-    private var cardAtRest = true
-    private var hanging = false
-    private var hangPose = Transform.identity
+    /// The top card moves by itself, on the deck or in the player's hand, until an animation takes it over.
+    private var cardIsFree = true
+    private var motion = CardMotion()
     private var mood = Mood.neutral
     private var deckCount = 0
     private var nextBlink: Float = 2
@@ -77,18 +79,17 @@ final class GameScene: Stage {
         for entity in [jailor, door, exitDoor, lamp] { root.addChild(entity) }
         for name in ["bars", "backWall", "room", "outside"] { root.addChild(try place(name).root) }
 
-        // The arm points from the shoulder to the hand.
+        // The arm points from the elbow to the wrist.
         let arm = try build.model("arm").root
-        let shoulder = SIMD3<Float>(layout.shoulder)
+        let elbow = SIMD3<Float>(layout.elbow)
         let handPosition = SIMD3<Float>(layout.hand.position)
-        arm.position = shoulder
-        arm.orientation = simd_quatf(from: [0, 0, 1], to: normalize(handPosition - shoulder))
-        reach.addChild(arm)
-        let handModel = try build.model("hand")
-        fingers = handModel.parts["fingers"]!
         grip.position = handPosition
         grip.orientation = simd_quatf(angle: layout.hand.tilt * .pi / 180, axis: [1, 0, 0])
-        grip.addChild(handModel.root)
+        let wrist = handPosition + grip.orientation.act(SIMD3(layout.hand.wrist))
+        arm.position = elbow
+        arm.orientation = simd_quatf(from: [0, 0, 1], to: normalize(wrist - elbow))
+        reach.addChild(arm)
+        grip.addChild(try build.model("hand").root)
         grip.addChild(excitement.halo)
         reach.addChild(grip)
         root.addChild(excitement.root)
@@ -96,7 +97,7 @@ final class GameScene: Stage {
 
         let back = try VoxelEntities.texture(.cardBack(art))
         deck = try CardEntity(size: layout.card, art: art, back: back)
-        card = try CardEntity(size: layout.card, art: art, back: back)
+        card = try FlexibleCard(size: layout.card, art: art, back: back)
         pile = try CardEntity(size: layout.card, art: art, back: back)
         grip.addChild(deck.root)
         root.addChild(card.root)
@@ -178,11 +179,11 @@ final class GameScene: Stage {
         if mood == .sweating || mood == .shocked, let sweat = jailorParts["sweat"] {
             sweat.position.y = (9 - 3 * (time * 0.7).truncatingRemainder(dividingBy: 1)) * 0.045
         }
-        if cardAtRest { card.root.transform = deckTop }
-        if hanging {
-            var pose = hangPose
-            pose.translation.y += 0.006 * sin(time * 5)
-            card.root.transform = pose
+        if cardIsFree {
+            motion.tick(delta)
+            if motion.isSettled { motion.reset() }
+            card.root.transform = heldPose
+            card.bend = motion.bend
         }
         aimCamera()
     }
@@ -211,7 +212,6 @@ final class GameScene: Stage {
 
     func setUp(_ state: GameState) {
         animator.cancelAll()
-        hanging = false
         creep = 0
         excitement.set(state.status == .playing ? state.streak : 0)
         setVeil(0)
@@ -245,52 +245,32 @@ final class GameScene: Stage {
         animator.finish("camera")
     }
 
-    func drag(_ offset: Double) {
-        animator.cancel("card")
-        cardAtRest = false
-        card.root.transform = dragPose(Float(offset))
-    }
+    func drag(_ offset: Double, rise: Double) { motion.hold(x: Float(offset), y: Float(rise)) }
 
-    func springBack() {
-        animator.cancel("card") // Ends an unfinished hang, which would otherwise start hovering.
-        hanging = false
-        let from = card.root.transform
-        animator.start("card", 0.3, .overshoot, done: { [self] in cardAtRest = !hanging }) { [self] t in
-            card.root.transform = mix(from, deckTop, t)
-        }
-    }
+    func springBack() { motion.letGo() }
 
-    func hang(_ color: CardColor) {
-        cardAtRest = false
-        let from = card.root.transform
-        var pose = dragPose(color == .red ? -0.3 : 0.3)
-        pose.translation += SIMD3(0, 0.03, 0.05)
-        hangPose = pose
-        animator.start("card", 0.18, .decelerate, done: { [self] in hanging = true }) { [self] t in
-            card.root.transform = mix(from, pose, t)
-        }
-    }
+    func hang(_ color: CardColor) { motion.wait(side: color == .red ? -1 : 1) }
 
     func flip(_ shown: Card) async {
-        animator.finish("card")
-        cardAtRest = false
         // The card hovers a little longer when there is more to lose.
         if excitement.suspense > 0 { await animator.wait("suspense", excitement.suspense) }
-        hanging = false
+        cardIsFree = false
         card.setFace(faceTexture(shown))
         let from = card.root.transform
-        var middle = deckTop
-        middle.translation += SIMD3(0, 0.05, 0.22)
-        let turn = simd_quatf(angle: .pi, axis: [0, 1, 0])
-        middle.rotation = grip.orientation * turn
+        let bend = card.bend
+        // It goes on turning the way it was already curling.
+        let turn = -motion.side * .pi
+        let facing = simd_quatf(angle: layout.hand.revealTilt * .pi / 180, axis: [1, 0, 0])
+        let half = facing * simd_quatf(angle: turn / 2, axis: [0, 1, 0])
+        let end = facing * simd_quatf(angle: turn, axis: [0, 1, 0])
+        let middle = deckTop.translation + SIMD3(0, 0.05, 0.22)
         // Turn in two halves so the card always rotates the same way.
-        let half = grip.orientation * simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
         await animator.run("card", 0.42) { [self] t in
-            var pose = mix(from, middle, t)
-            pose.rotation = t < 0.5
-                ? simd_slerp(from.rotation, half, t * 2)
-                : simd_slerp(half, middle.rotation, t * 2 - 1)
-            card.root.transform = pose
+            card.root.transform = Transform(
+                rotation: t < 0.5 ? simd_slerp(from.rotation, half, t * 2) : simd_slerp(half, end, t * 2 - 1),
+                translation: simd_mix(from.translation, middle, .init(repeating: t))
+            )
+            card.bend = bend * (1 - t)
         }
     }
 
@@ -402,12 +382,12 @@ final class GameScene: Stage {
     private func setDeck(_ count: Int) {
         deckCount = count
         deck.setCount(count - 1)
-        fingers.position.z = Float(count - 52) * layout.card.thickness
         card.setFace(nil)
-        card.setCount(1)
         card.root.isEnabled = count > 0
+        motion.reset()
+        card.bend = 0
         card.root.transform = deckTop
-        cardAtRest = true
+        cardIsFree = true
     }
 
     private func liftPile(_ count: Int) {
@@ -415,16 +395,19 @@ final class GameScene: Stage {
         pile.root.position.y = layout.discard[1] + Float(count) * layout.card.thickness
     }
 
-    /// Where the card is when dragged by a fraction of the screen's width.
-    private func dragPose(_ offset: Float) -> Transform {
+    /// Where the top card is while it moves by itself.
+    private var heldPose: Transform {
         let top = deckTop
-        let lift = min(1, abs(offset) * 12)
-        let toCamera = normalize(eye - top.translation)
-        let distance = length(eye - top.translation)
-        let screenWidth = 2 * distance * tan(layout.fieldOfView * .pi / 360) * aspectRatio
+        let toCamera = eye - top.translation
+        let screenWidth = 2 * length(toCamera) * tan(layout.fieldOfView * .pi / 360) * aspectRatio
+        let hover: Float = motion.goal == .waiting && !reduceMotion ? 0.006 * sin(time * 5) : 0
+        // As it leaves the hand it turns a little towards the player, with the leading edge in front.
+        let facing = simd_quatf(angle: 0.25 * min(1, motion.lift), axis: [1, 0, 0])
+        let turned = simd_quatf(angle: -0.4 * motion.bend, axis: [0, 1, 0])
         return Transform(
-            rotation: grip.orientation * simd_quatf(angle: -offset * 0.6, axis: [0, 0, 1]),
-            translation: top.translation + SIMD3(offset * screenWidth, 0, 0) + toCamera * 0.07 * lift
+            rotation: top.rotation * facing * simd_quatf(angle: -motion.lean, axis: [0, 0, 1]) * turned,
+            translation: top.translation + SIMD3(motion.position.x * screenWidth, motion.position.y * screenWidth + hover, 0)
+                + normalize(toCamera) * 0.12 * motion.lift
         )
     }
 

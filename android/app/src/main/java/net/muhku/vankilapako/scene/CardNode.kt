@@ -8,7 +8,7 @@ import net.muhku.vankilapako.voxel.VoxelBox
 import net.muhku.vankilapako.voxel.VoxelMesh
 import net.muhku.vankilapako.voxel.VoxelPart
 
-/** A card, or a stack of them. The back faces +z and the face, once known, faces -z. */
+/** A stack of cards. The back faces +z and the face, once known, faces -z. */
 class CardNode(private val renderer: Renderer, private val size: CardSize, art: CardArt, backTexture: Texture) {
     val root = Node()
     private val paper = renderer.texture(PixelImage(1, 1, art.colors.getValue("edge")))

@@ -17,7 +17,7 @@ final class Excitement {
     static let shortestFlashGap: Float = 0.6
 
     let root = Entity()
-    /// Belongs behind the deck, in the hand.
+    /// Belongs under the deck, flat on the palm.
     let halo: Entity
     /// Leaves out movement and flashes.
     var calm = false
@@ -51,7 +51,7 @@ final class Excitement {
     init(build: VoxelEntities, levels: [ExcitementLevel]) throws {
         self.levels = levels
         halo = try build.model("halo").root
-        halo.position.z = -0.012
+        halo.position.z = 0.001
         halo.isEnabled = false
         bolts = try ["bolt1", "bolt2", "bolt3"].map { try build.model($0).root }
         let spark = try build.model("spark").root
@@ -138,7 +138,7 @@ final class Excitement {
         // Two thumps, like a heart. When calm, a steady glow.
         let thump = exp(-9 * beatPhase) + (beatPhase > 0.25 ? 0.7 * exp(-9 * (beatPhase - 0.25)) : 0)
         let strength = calm ? 0.6 : min(1, thump)
-        halo.scale = SIMD3(1.02 + 0.24 * now.glow * strength, 1.05 + 0.17 * now.glow * strength, 1)
+        halo.scale = SIMD3(1.02 + 0.24 * now.glow * strength, 1.05 + 0.17 * now.glow * strength, 0.05)
         glowLight.light.intensity = Self.glowBrightness * now.glow * (0.35 + 0.65 * strength)
     }
 

@@ -29,7 +29,7 @@ class Excitement(
     }
 
     val root = Node()
-    /** Belongs behind the deck, in the hand. */
+    /** Belongs under the deck, flat on the palm. */
     val halo = Node()
 
     var level = 0
@@ -68,7 +68,7 @@ class Excitement(
 
     init {
         build("halo", halo)
-        halo.pose = Pose(Vec3(0f, 0f, -0.012f))
+        halo.pose = Pose(Vec3(0f, 0f, 0.001f))
         halo.enabled = false
     }
 
@@ -133,7 +133,7 @@ class Excitement(
         // Two thumps, like a heart. When calm, a steady glow.
         val thump = exp(-9 * beatPhase) + if (beatPhase > 0.25f) 0.7f * exp(-9 * (beatPhase - 0.25f)) else 0f
         val strength = if (calm) 0.6f else thump.coerceAtMost(1f)
-        halo.scale = Vec3(1.02f + 0.24f * glow * strength, 1.05f + 0.17f * glow * strength, 1f)
+        halo.scale = Vec3(1.02f + 0.24f * glow * strength, 1.05f + 0.17f * glow * strength, 0.05f)
         glowLight.setIntensity(GLOW * glow * (0.35f + 0.65f * strength))
     }
 

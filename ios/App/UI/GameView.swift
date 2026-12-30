@@ -70,7 +70,7 @@ struct GameView: View {
 
     private func swipe(width: Double) -> some Gesture {
         DragGesture(minimumDistance: 8)
-            .onChanged { model.drag($0.translation.width / width) }
+            .onChanged { model.drag($0.translation.width / width, rise: -$0.translation.height / width) }
             .onEnded { value in
                 Task { await model.release(offset: value.translation.width / width, velocity: value.velocity.width / width) }
             }

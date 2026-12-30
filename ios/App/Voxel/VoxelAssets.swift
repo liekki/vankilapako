@@ -34,12 +34,12 @@ struct CardArt: Decodable {
 
 struct SceneLayout: Decodable {
     struct Camera: Decodable { let position: Triple; let target: Triple }
-    struct Hand: Decodable { let position: Triple; let tilt: Float }
+    struct Hand: Decodable { let position: Triple; let tilt: Float; let revealTilt: Float; let wrist: Triple }
     struct CardSize: Decodable { let width: Float; let height: Float; let thickness: Float }
     let fieldOfView: Float
     let cameras: [String: Camera]
     let placements: [String: Triple]
-    let shoulder: Triple
+    let elbow: Triple
     let hand: Hand
     let discard: Triple
     let card: CardSize

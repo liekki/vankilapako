@@ -47,7 +47,7 @@ class FakeStage : Stage {
     override fun setUp(state: GameState) { calls += "setUp" }
     override suspend fun playIntro() { calls += "intro" }
     override fun skipIntro() = Unit
-    override fun drag(offset: Float) { calls += "drag" }
+    override fun drag(offset: Float, rise: Float) { calls += "drag" }
     override fun springBack() { calls += "springBack" }
     override fun hang(color: CardColor) { calls += "hang $color" }
     override suspend fun flip(shown: Card) { calls += "flip ${shown.rank}" }

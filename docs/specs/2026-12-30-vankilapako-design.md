@@ -175,6 +175,10 @@ The countdown uses `serverTime` to correct for a wrong phone clock.
 
 - Left is red, right is black. The card follows the finger and tilts, and the
   chosen side lights up.
+- The card lifts off the deck and follows on a light spring, a little up and down
+  too. Its leading edge curls towards the player, and it is then turned over in
+  the same direction. Its underside stays blank until the answer arrives. The
+  numbers are in `CardMotion`, the same in both apps.
 - The guess commits on release past 30% of screen width, or on a fast flick in
   the same direction. Otherwise the card springs back.
 - "Punainen" (left) and "Musta" (right) buttons do the same, for accessibility.
@@ -186,11 +190,15 @@ The countdown uses `serverTime` to correct for a wrong phone clock.
 - The jailor is chunky, with a big moustache, cap and key ring. After the zoom
   they stay partly visible at the edge: smug on a wrong guess, sweating at
   streak 7 and above.
-- Cards are thin boxes with pixel-art faces. The face is only set after the
+- The deck lies on the jailor's open hand, palm up with the fingers towards the
+  player. Nothing but the fingertips and thumb rises above the palm, so a dragged
+  card has a clear way.
+- Cards are thin boxes with pixel-art faces; the one being dragged can bend. The face is only set after the
   server's answer arrives.
 - **escaped**: the cell door swings open to daylight.
 - **out**: the jailor pockets the deck and the lamp goes off.
-- With the system's reduced-motion setting on, camera moves become fades.
+- With the system's reduced-motion setting on, camera moves become fades, and the
+  dragged card follows the finger exactly and bends less.
 
 #### Excitement
 

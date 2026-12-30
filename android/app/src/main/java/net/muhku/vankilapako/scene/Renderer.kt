@@ -174,21 +174,15 @@ class Renderer(assets: AssetManager, surfaceView: SurfaceView, private val field
 
     private fun node(positions: FloatArray, uvs: FloatArray, directions: IntArray, material: MaterialInstance): Node {
         val corners = directions.size * 4
-        val positionData = directBuffer(corners * 12).apply { asFloatBuffer().put(positions) }
-        val uvData = directBuffer(corners * 8).apply { asFloatBuffer().put(uvs) }
         val tangentData = directBuffer(corners * 16)
         for (direction in directions) {
             repeat(4) { for (value in TANGENTS[direction]) tangentData.putFloat(value) }
         }
         tangentData.flip()
-        val vertices = VertexBuffer.Builder().vertexCount(corners).bufferCount(3)
-            .attribute(VertexAttribute.POSITION, 0, AttributeType.FLOAT3)
-            .attribute(VertexAttribute.TANGENTS, 1, AttributeType.FLOAT4)
-            .attribute(VertexAttribute.UV0, 2, AttributeType.FLOAT2)
-            .build(engine)
-        vertices.setBufferAt(engine, 0, positionData)
+        val vertices = vertexBuffer(corners)
+        vertices.setBufferAt(engine, 0, floats(positions))
         vertices.setBufferAt(engine, 1, tangentData)
-        vertices.setBufferAt(engine, 2, uvData)
+        vertices.setBufferAt(engine, 2, floats(uvs))
 
         val count = directions.size * 6
         val indexData = directBuffer(count * 4)
@@ -208,6 +202,45 @@ class Renderer(assets: AssetManager, surfaceView: SurfaceView, private val field
         meshes += entity
         return Node(entity)
     }
+
+    /** A bending card. [update] gives it a new shape. */
+    inner class Sheet(val node: Node, private val vertices: VertexBuffer) {
+        fun update(sheet: CardSheet) {
+            // Filament reads the buffers later, so each change needs new ones.
+            vertices.setBufferAt(engine, 0, floats(sheet.positions))
+            vertices.setBufferAt(engine, 1, floats(sheet.tangents))
+        }
+    }
+
+    /** One material each for the back, the face and the edges. [reach] is how far it can extend from its middle. */
+    fun sheet(shape: CardSheet, reach: Vec3, surfaces: List<MaterialInstance>): Sheet {
+        val vertices = vertexBuffer(CardSheet.VERTICES)
+        vertices.setBufferAt(engine, 2, floats(shape.uvs))
+        val all = CardSheet.INDICES.flatMap { it.asList() }
+        val indices = IndexBuffer.Builder().indexCount(all.size).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
+        indices.setBuffer(engine, directBuffer(all.size * 4).apply { asIntBuffer().put(all.toIntArray()) })
+
+        val entity = engine.entityManager.create()
+        engine.transformManager.create(entity)
+        val builder = RenderableManager.Builder(surfaces.size)
+            .boundingBox(Box(floatArrayOf(0f, 0f, 0f), floatArrayOf(reach.x, reach.y, reach.z)))
+            .castShadows(true).receiveShadows(true)
+        var start = 0
+        for ((i, material) in surfaces.withIndex()) {
+            val count = CardSheet.INDICES[i].size
+            builder.geometry(i, PrimitiveType.TRIANGLES, vertices, indices, start, count).material(i, material)
+            start += count
+        }
+        builder.build(engine, entity)
+        meshes += entity
+        return Sheet(Node(entity), vertices).apply { update(shape) }
+    }
+
+    private fun vertexBuffer(corners: Int) = VertexBuffer.Builder().vertexCount(corners).bufferCount(3)
+        .attribute(VertexAttribute.POSITION, 0, AttributeType.FLOAT3)
+        .attribute(VertexAttribute.TANGENTS, 1, AttributeType.FLOAT4)
+        .attribute(VertexAttribute.UV0, 2, AttributeType.FLOAT2)
+        .build(engine)
 
     private fun bounds(positions: FloatArray): Box {
         val low = FloatArray(3) { Float.MAX_VALUE }
@@ -263,6 +296,8 @@ class Renderer(assets: AssetManager, surfaceView: SurfaceView, private val field
             }
             floatArrayOf(turn.x, turn.y, turn.z, turn.w)
         }
+
+        private fun floats(values: FloatArray) = directBuffer(values.size * 4).apply { asFloatBuffer().put(values) }
 
         private fun directBuffer(bytes: Int) = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
     }
