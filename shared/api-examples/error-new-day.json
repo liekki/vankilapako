@@ -1,0 +1,18 @@
+{
+  "error": "new_day",
+  "state": {
+    "date": "2026-12-30",
+    "status": "playing",
+    "streak": 1,
+    "goal": 10,
+    "cardsLeft": 50,
+    "nextIndex": 2,
+    "lastCard": {
+      "rank": "Q",
+      "suit": "hearts"
+    },
+    "escapes": 0,
+    "serverTime": "2026-12-30T18:00:00Z",
+    "nextDeckAt": "2026-12-30T22:00:00Z"
+  }
+}

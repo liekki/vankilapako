@@ -1,0 +1,18 @@
+{
+  "error": "day_over",
+  "state": {
+    "date": "2026-12-30",
+    "status": "escaped",
+    "streak": 10,
+    "goal": 10,
+    "cardsLeft": 41,
+    "nextIndex": 11,
+    "lastCard": {
+      "rank": "Q",
+      "suit": "hearts"
+    },
+    "escapes": 1,
+    "serverTime": "2026-12-30T18:00:00Z",
+    "nextDeckAt": "2026-12-30T22:00:00Z"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-30",
+  "status": "playing",
+  "streak": 0,
+  "goal": 10,
+  "cardsLeft": 52,
+  "nextIndex": 0,
+  "lastCard": null,
+  "escapes": 0,
+  "serverTime": "2026-12-30T18:00:00Z",
+  "nextDeckAt": "2026-12-30T22:00:00Z"
+}

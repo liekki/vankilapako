@@ -1,0 +1,13 @@
+{
+  "healthchecks": {
+    "web": [
+      {
+        "type": "startup",
+        "name": "database readable",
+        "path": "/healthz",
+        "attempts": 5,
+        "wait": 2
+      }
+    ]
+  }
+}
