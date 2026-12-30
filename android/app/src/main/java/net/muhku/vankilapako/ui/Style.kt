@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -77,7 +78,7 @@ fun BlockButton(
     Row(
         modifier
             .clickable(interaction, null, enabled, role = Role.Button, onClick = onClick)
-            .offset(y = if (pressed) 3.dp else 0.dp)
+            .offset { IntOffset(0, if (pressed) 3.dp.roundToPx() else 0) }
             .block(color, lit || pressed)
             .heightIn(min = 58.dp)
             .padding(horizontal = 16.dp),

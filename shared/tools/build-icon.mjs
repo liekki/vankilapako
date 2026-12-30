@@ -14,7 +14,7 @@ const jailor = [
   "...dddddddddd...",
   "..kkkkkkkkkkkk..",
   "...ssssssssss...",
-  "...shhssssohh...",
+  "...shhhsshhhs...",
   "..sswksssswkss..",
   "..ssssrrrrssss..",
   "...sssrrrrsss...",
@@ -23,24 +23,24 @@ const jailor = [
   "...ssmmmmmmss...",
   "...ssssssssss...",
   ".nnnnnwrrwnnnnn.",
-].map((row) => row.replace("shhssssohh", "shhhsshhhs"));
+];
 
-function pixel(x, y, bars) {
-  if (bars && (x === 0 || x === 5 || x === 10 || x === 15)) return "b";
-  if (bars && (x === 1 || x === 6 || x === 11)) return "e";
-  return jailor[y][x];
+/** The bars leave both eyes visible, and continue past the edges of the drawing. */
+function pixel(x, y) {
+  if (x === 1 || x === 7 || x === 13) return "b";
+  if (x === 2 || x === 8 || x === 14) return "e";
+  return jailor[y]?.[x] ?? ".";
 }
 
 /** `inset` is the empty border, in art pixels, around the 16 x 16 drawing. */
-function png(size, { bars = true, inset = 0 } = {}) {
+function png(size, inset = 0) {
   const scale = size / (16 + inset * 2);
   const rows = [];
   for (let y = 0; y < size; y++) {
     const row = Buffer.alloc(1 + size * 3);
     for (let x = 0; x < size; x++) {
       const [ax, ay] = [Math.floor(x / scale - inset), Math.floor(y / scale - inset)];
-      const inside = ax >= 0 && ay >= 0 && ax < 16 && ay < 16;
-      const hex = colors[inside ? pixel(ax, ay, bars) : "."];
+      const hex = colors[pixel(ax, ay)];
       row.writeUIntBE(parseInt(hex.slice(1), 16), 1 + x * 3, 3);
     }
     rows.push(row);
@@ -74,4 +74,4 @@ writeFileSync(new URL("Contents.json", ios), JSON.stringify({
 // Android crops icons to different shapes, so its drawing sits inside the safe middle area.
 const android = new URL("android/app/src/main/res/drawable-nodpi/", root);
 mkdirSync(android, { recursive: true });
-writeFileSync(new URL("icon_foreground.png", android), png(416, { bars: false, inset: 5 }));
+writeFileSync(new URL("icon_foreground.png", android), png(416, 5));

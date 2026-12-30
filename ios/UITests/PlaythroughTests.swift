@@ -1,6 +1,7 @@
 import XCTest
 
 /// Plays the real app against a local server. See ios/README.md for the decks each test needs.
+@MainActor
 final class PlaythroughTests: XCTestCase {
     private let app = XCUIApplication()
 
@@ -72,6 +73,7 @@ final class PlaythroughTests: XCTestCase {
         while await serverAnswers() { try await Task.sleep(for: .milliseconds(200)) }
         app.buttons["red"].tap()
         XCTAssertTrue(app.staticTexts["Ei yhteyttä"].waitForExistence(timeout: 15))
+        try await Task.sleep(for: .seconds(1)) // The card drops back onto the deck.
         snapshot("10-connection-lost")
         XCTAssertFalse(app.buttons["black"].exists, "The guess can't be changed")
         while await !serverAnswers() { try await Task.sleep(for: .milliseconds(200)) }

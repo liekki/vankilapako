@@ -209,6 +209,7 @@ final class GameScene: Stage {
     }
 
     func springBack() {
+        animator.cancel("card") // Ends an unfinished hang, which would otherwise start hovering.
         hanging = false
         let from = card.root.transform
         animator.start("card", 0.3, .overshoot) { [self] t in

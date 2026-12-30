@@ -192,6 +192,7 @@ class GameScene private constructor(
     }
 
     override fun springBack() {
+        animator.cancel("card") // Ends an unfinished hang, which would otherwise start hovering.
         hanging = false
         val from = card.root.pose
         animator.start("card", 0.3f, Ease.OVERSHOOT) { card.root.pose = Pose.mix(from, deckTop, it) }
