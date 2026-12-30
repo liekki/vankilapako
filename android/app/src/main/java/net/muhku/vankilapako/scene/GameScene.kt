@@ -52,10 +52,17 @@ class GameScene private constructor(
     private val lampGlow: Light
     private val fill: Light
     private val daylight: Light
+    private val excitement: Excitement
+    private val gripPosition = Vec3(layout.hand.position)
 
     private var cameraPosition = Vec3(layout.cameras.getValue("intro").position)
     private var cameraTarget = Vec3(layout.cameras.getValue("intro").target)
     private var time = 0f
+    private var lampLevel = 1f
+    private var daylightLevel = 0f
+    /** How far the camera has moved from "play" to "close". */
+    private var creep = 0f
+    private var cardAtRest = true
     private var hanging = false
     private var hangPose = Pose()
     private var mood = Mood.NEUTRAL
@@ -113,17 +120,25 @@ class GameScene private constructor(
         lampGlow = renderer.pointLight(Vec3(0.3f, 2.2f, 0.35f), warm, 5f)
         fill = renderer.spotLight(Vec3(-0.5f, 1.9f, 2.6f), Vec3(0f, 1.1f, 0.5f), Vec3(1f, 0.75f, 0.87f), 20f, 60f, 8f)
         daylight = renderer.spotLight(Vec3(0f, 2.6f, -3.8f), Vec3(0f, 0.6f, 0.6f), Vec3(1f, 0.91f, 0.64f), 40f, 70f, 14f)
-        setLights(1f, 0f)
+        excitement = Excitement(renderer, layout.excitement, reduceMotion) { name, root -> build(name, root) }
+        grip.add(excitement.halo)
+        renderer.root.add(excitement.root)
         setDeck(52)
         pile.setCount(0)
     }
 
-    private fun setLights(lamp: Float, day: Float) {
+    private fun setLights(lamp: Float, daylight: Float) {
+        lampLevel = lamp
+        daylightLevel = daylight
+    }
+
+    private fun applyLights() {
+        val lamp = lampLevel * excitement.lampBrightness
         lampLight.setIntensity(LAMP * lamp)
         lampGlow.setIntensity(GLOW * lamp)
-        fill.setIntensity(FILL * (0.25f + 0.75f * lamp))
-        daylight.setIntensity(DAYLIGHT * day)
-        bulb.enabled = lamp > 0.3f
+        fill.setIntensity(FILL * (0.25f + 0.75f * lampLevel) * (1 - 0.8f * excitement.dim))
+        daylight.setIntensity(DAYLIGHT * daylightLevel)
+        bulb.enabled = lampLevel > 0.3f
     }
 
     // --- Every frame ---
@@ -132,10 +147,13 @@ class GameScene private constructor(
         val delta = seconds.coerceAtMost(0.1f)
         time += delta
         animator.tick(delta)
+        excitement.tick(delta)
+        applyLights()
+        grip.pose = grip.pose.copy(position = gripPosition + excitement.handOffset)
 
         part("body").scale = Vec3(1f, 1 + 0.008f * sin(time * 2), 1f)
         part("keys").turn(0.12f * sin(time * 1.7f), Vec3.Z)
-        lamp.turn(if (reduceMotion()) 0f else 0.03f * sin(time * 1.1f), Vec3.Z)
+        lamp.turn(if (reduceMotion()) 0f else 0.03f * sin(time * 1.1f) + excitement.lampSway, Vec3.Z)
         if (time > nextBlink) nextBlink = time + 2 + Random.nextFloat() * 3
         part("eyelids").enabled = nextBlink - time < 0.12f
         if (mood == Mood.SWEATING || mood == Mood.SHOCKED) {
@@ -143,11 +161,24 @@ class GameScene private constructor(
             val position = sweat.pose.position
             sweat.pose = Pose(position.copy(y = (9 - 3 * (time * 0.7f % 1)) * JAILOR_UNIT))
         }
+        if (cardAtRest) card.root.pose = deckTop
         if (hanging) {
             card.root.pose = hangPose.copy(position = hangPose.position + Vec3.Y * (0.006f * sin(time * 5)))
         }
-        renderer.aimCamera(cameraPosition, cameraTarget)
+        val shake = excitement.cameraOffset
+        val creepTarget = (cameraTarget("close") - cameraTarget("play")) * creep
+        renderer.aimCamera(eye + shake, cameraTarget + creepTarget + shake * 0.5f)
         renderer.draw(frameTimeNanos)
+    }
+
+    private fun cameraPlace(name: String) = Vec3(layout.cameras.getValue(name).position)
+    private fun cameraTarget(name: String) = Vec3(layout.cameras.getValue(name).target)
+    private val eye get() = cameraPosition + (cameraPlace("close") - cameraPlace("play")) * creep
+
+    private fun setExcitement(level: Int, duration: Float) {
+        excitement.set(level)
+        val (from, to) = creep to excitement.creep
+        animator.start("creep", duration) { creep = from + (to - from) * it }
     }
 
     suspend fun awaitReady() = renderer.ready.await()
@@ -159,6 +190,8 @@ class GameScene private constructor(
     override fun setUp(state: GameState) {
         animator.cancelAll()
         hanging = false
+        creep = 0f
+        excitement.set(if (state.status == GameStatus.PLAYING) state.streak else 0)
         setVeil(0f)
         jailor.pose = Pose(Vec3(layout.placements.getValue("jailor")))
         reach.pose = Pose()
@@ -179,6 +212,7 @@ class GameScene private constructor(
     override suspend fun playIntro() {
         animator.wait("introPause", if (reduceMotion()) 0.6f else 1.3f)
         glideCamera("play", 1.6f)
+        setExcitement(excitement.level, 0.8f)
     }
 
     override fun skipIntro() {
@@ -188,6 +222,7 @@ class GameScene private constructor(
 
     override fun drag(offset: Float) {
         animator.cancel("card")
+        cardAtRest = false
         card.root.pose = dragPose(offset)
     }
 
@@ -195,10 +230,11 @@ class GameScene private constructor(
         animator.cancel("card") // Ends an unfinished hang, which would otherwise start hovering.
         hanging = false
         val from = card.root.pose
-        animator.start("card", 0.3f, Ease.OVERSHOOT) { card.root.pose = Pose.mix(from, deckTop, it) }
+        animator.start("card", 0.3f, Ease.OVERSHOOT, { cardAtRest = !hanging }) { card.root.pose = Pose.mix(from, deckTop, it) }
     }
 
     override fun hang(color: CardColor) {
+        cardAtRest = false
         val from = card.root.pose
         val dragged = dragPose(if (color == CardColor.RED) -0.3f else 0.3f)
         val pose = dragged.copy(position = dragged.position + Vec3(0f, 0.03f, 0.05f))
@@ -208,6 +244,9 @@ class GameScene private constructor(
 
     override suspend fun flip(shown: Card) {
         animator.finish("card")
+        cardAtRest = false
+        // The card hovers a little longer when there is more to lose.
+        if (excitement.suspense > 0) animator.wait("suspense", excitement.suspense)
         hanging = false
         card.setFace(faceTexture(shown))
         val from = card.root.pose
@@ -228,6 +267,13 @@ class GameScene private constructor(
     override suspend fun settle(correct: Boolean, state: GameState) {
         setMood(if (correct) restingMood(state) else Mood.SMUG)
         react(correct)
+        if (correct) {
+            excitement.burst(card.root.pose.position, state.streak)
+            setExcitement(state.streak, 0.9f)
+        } else {
+            excitement.collapse()
+            setExcitement(0, 0.25f)
+        }
         animator.wait("hold", 0.65f)
         val from = card.root.pose
         val target = Pose(pileTop(state.nextIndex), FACE_UP)
@@ -244,6 +290,9 @@ class GameScene private constructor(
             GameStatus.PLAYING -> return
             GameStatus.ESCAPED -> {
                 setMood(Mood.SHOCKED)
+                excitement.finale(gripPosition)
+                animator.wait("finale", 0.7f)
+                setExcitement(0, 1.8f)
                 animator.run("ending", 1.8f) { showEscaped(it) }
                 glideCamera("escaped", 1.4f)
             }
@@ -327,6 +376,7 @@ class GameScene private constructor(
         card.setCount(1)
         card.root.enabled = count > 0
         card.root.pose = deckTop
+        cardAtRest = true
     }
 
     /** Turned face up, a stack grows downwards, so it is raised to stand on the hatch. */
@@ -341,7 +391,7 @@ class GameScene private constructor(
     /** Where the card is when dragged by a fraction of the screen's width. */
     private fun dragPose(offset: Float): Pose {
         val top = deckTop
-        val toCamera = cameraPosition - top.position
+        val toCamera = eye - top.position
         val screenWidth = 2 * toCamera.length * tan(radians(layout.fieldOfView) / 2) * renderer.aspectRatio
         val lift = (abs(offset) * 12).coerceAtMost(1f)
         return Pose(

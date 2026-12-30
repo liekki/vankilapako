@@ -1,8 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// The signing key stays outside the repository. Without it, release builds are left unsigned.
+val signingFile = File(System.getProperty("user.home"), ".android/vankilapako-signing.properties")
+val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use(::load) }
 
 android {
     namespace = "net.muhku.vankilapako"
@@ -21,10 +27,21 @@ android {
         compose = true
         buildConfig = true
     }
+    signingConfigs {
+        if (signingFile.exists()) {
+            create("release") {
+                storeFile = file(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("password")
+                keyAlias = "vankilapako"
+                keyPassword = signing.getProperty("password")
+            }
+        }
+    }
     buildTypes {
         // 10.0.2.2 is the computer, seen from the emulator.
         debug { buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:5055\"") }
         release {
+            signingConfig = signingConfigs.findByName("release")
             buildConfigField("String", "BASE_URL", "\"https://vankilapako.muhku.net\"")
             isMinifyEnabled = true
             isShrinkResources = true

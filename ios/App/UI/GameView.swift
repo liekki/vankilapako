@@ -77,7 +77,13 @@ struct GameView: View {
     }
 
     private static func announce(_ result: GuessResult) {
-        UIImpactFeedbackGenerator(style: result.correct ? .light : .heavy).impactOccurred()
+        // Correct guesses feel stronger as the streak grows.
+        let style: UIImpactFeedbackGenerator.FeedbackStyle = switch result.state.streak {
+        case 1...3: .light
+        case 4...6: .medium
+        default: .heavy
+        }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
         let outcome = result.correct ? String(localized: "Oikein!") : String(localized: "Väärin! Takaisin alkuun.")
         AccessibilityNotification.Announcement(
             String(localized: "\(result.card.suit.spoken) \(result.card.spokenRank). \(outcome) Putki \(result.state.streak).")

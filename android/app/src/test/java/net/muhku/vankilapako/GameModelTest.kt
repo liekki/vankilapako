@@ -136,6 +136,17 @@ class GameModelTest {
         assertEquals(listOf("setUp", "intro"), stage.calls)
     }
 
+    @Test fun `reset starts as a new player`() = runTest {
+        api.todayAnswers += Result.success(example("today-out"))
+        api.todayAnswers += Result.success(example("today-new"))
+        model.load()
+        assertEquals(Phase.Finished, ui.phase)
+        model.reset()
+        assertEquals(Phase.Ready, ui.phase)
+        assertEquals(1, api.playersCreated)
+        assertEquals("new-token", tokens.token)
+    }
+
     @Test fun `short drag springs back`() = runTest {
         startGame()
         model.drag(0.2f)

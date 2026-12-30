@@ -131,4 +131,14 @@ final class GameModelTests: XCTestCase {
         XCTAssertEqual(model.dragOffset, 0)
         XCTAssertEqual(stage.calls, ["drag", "springBack"])
     }
+
+    func testResetStartsAsANewPlayer() async throws {
+        api.todayAnswers = [.success(try example("today-out")), .success(try example("today-new"))]
+        await model.load()
+        XCTAssertEqual(model.phase, .finished)
+        await model.reset()
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(api.playersCreated, 1)
+        XCTAssertEqual(tokens.token, "new-token")
+    }
 }

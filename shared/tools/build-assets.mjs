@@ -19,6 +19,7 @@ const palette = Object.entries({
   stoneA: "#6a6a75", stoneB: "#5d5d69", plaster: "#667370", plasterDark: "#4c5856",
   wood: "#8c5a34", woodDark: "#6b4226", lampShade: "#2f6b57", bulb: "#fff0b0",
   sky: "#8fd8ff", skyLow: "#c9efff", sun: "#ffe36b", cloud: "#ffffff", grass: "#79c653", grassDark: "#58a344",
+  spark: "#ffe08a", ember: "#ff7a2e", halo: "#ffc23d", bolt: "#e6f4ff", boltEdge: "#8fbcff",
 }).map(([name, hex]) => ({ name, hex }));
 
 // --- Jailor -----------------------------------------------------------------
@@ -218,7 +219,33 @@ const outside = {
   ], { glow: true })],
 };
 
-const models = { jailor, arm, hand, door, bars, backWall, exitDoor, room, lamp, outside };
+// --- Excitement ---------------------------------------------------------------
+const particle = (name, color) => ({ unit: 0.014, parts: [part(name, [0, 0, 0], [box(color, [0, 0, 0], [1, 1, 1])], { glow: true })] });
+// Slightly smaller than a card, so it only shows when it swells on a heartbeat.
+const halo = { unit: 0.01, parts: [part("halo", [0, 0, 0], [box("halo", [-11, -15, 0], [22, 30, 1])], { glow: true })] };
+/** A bolt from y = 60 down to 0. Each step is [height, sideways move]; branches start partway down. */
+function bolt(name, steps, branches) {
+  const boxes = [];
+  const draw = (x, y, path, width) => {
+    for (const [height, move] of path) {
+      boxes.push(box("boltEdge", [x - 1, y - height, 0], [width + 2, height, 1]), box("bolt", [x, y - height, 0], [width, height, 2]));
+      y -= height;
+      const left = Math.min(x, x + move);
+      boxes.push(box("bolt", [left, y, 0], [Math.abs(move) + width, 2, 2]));
+      x += move;
+    }
+  };
+  for (const [x, y, path] of branches) draw(x, y, path, 1);
+  draw(0, 60, steps, 2);
+  return { unit: 0.045, parts: [part(name, [0, 0, 0], boxes, { glow: true })] };
+}
+const bolts = {
+  bolt1: bolt("bolt1", [[10, 3], [8, -5], [12, 4], [9, -3], [11, 4], [10, 0]], [[3, 41, [[6, 3], [6, 2], [5, 0]]]]),
+  bolt2: bolt("bolt2", [[8, -4], [11, 5], [9, 3], [10, -6], [12, 3], [10, 0]], [[-4, 50, [[6, -3], [7, -2], [4, 0]]], [2, 24, [[5, 3], [6, 0]]]]),
+  bolt3: bolt("bolt3", [[12, 4], [9, 3], [8, -6], [11, -2], [9, 5], [11, 0]], [[7, 38, [[5, 2], [8, 3], [5, 0]]]]),
+};
+
+const models = { ...bolts, spark: particle("spark", "spark"), ember: particle("ember", "ember"), halo, jailor, arm, hand, door, bars, backWall, exitDoor, room, lamp, outside };
 
 // --- Cards ------------------------------------------------------------------
 const art = (text) => text.trim().split("\n").map((row) => row.trim());
@@ -349,7 +376,34 @@ const scene = {
   hand: { position: [0, 1.1, 0.72], tilt: -20 },
   discard: [0, 0.715, 0.8],
   card: { width: 0.22, height: 0.3117, thickness: 0.0018 },
+  excitement: [],
 };
+scene.cameras.close = { position: [0, 1.43, 1.66], target: [0, 1.245, 0.7] };
+
+// How the scene builds up, by streak. Apps leave out movement and flashes when motion is reduced.
+// creep: how far the camera has moved from "play" to "close"
+// sparks: pieces thrown by a correct card
+// sway: lamp movement and flicker; dim: how much of the lamp's light is lost
+// embers: how many float around the deck
+// tremble: how far the hand shakes, in metres
+// glow: strength of the heartbeat behind the deck; pulse: beats per second
+// lightning: seconds between strikes (0 = none); near: strikes and stray sparks around the deck
+// suspense: extra seconds before the card flips
+const level = (creep, sparks, sway, dim, embers, tremble, glow, pulse, lightning, near, suspense) =>
+  ({ creep, sparks, sway, dim, embers, tremble, glow, pulse, lightning, near, suspense });
+scene.excitement = [
+  level(0.00, 0, 0.0, 0.00, 0, 0.0000, 0.0, 1.0, 0.0, false, 0.0),
+  level(0.10, 0, 0.0, 0.00, 0, 0.0000, 0.0, 1.0, 0.0, false, 0.0),
+  level(0.20, 10, 0.0, 0.05, 0, 0.0000, 0.0, 1.0, 0.0, false, 0.0),
+  level(0.30, 14, 0.3, 0.20, 0, 0.0000, 0.0, 1.0, 0.0, false, 0.0),
+  level(0.40, 18, 0.4, 0.32, 12, 0.0000, 0.0, 1.0, 0.0, false, 0.1),
+  level(0.50, 24, 0.5, 0.42, 16, 0.0010, 0.0, 1.0, 0.0, false, 0.2),
+  level(0.62, 30, 0.6, 0.52, 22, 0.0015, 0.5, 1.0, 0.0, false, 0.3),
+  level(0.74, 36, 0.7, 0.62, 28, 0.0028, 0.7, 1.3, 0.0, false, 0.4),
+  level(0.86, 44, 0.85, 0.72, 34, 0.0035, 0.85, 1.6, 2.4, false, 0.6),
+  level(1.00, 54, 1.0, 0.80, 40, 0.0048, 1.0, 2.0, 1.3, true, 1.3),
+  level(1.00, 60, 1.0, 0.80, 40, 0.0000, 1.0, 2.0, 0.0, false, 0.0),
+];
 
 write("palette", palette);
 write("models", models);

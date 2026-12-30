@@ -40,6 +40,23 @@ data class SceneLayout(
     val hand: HandPlace,
     val discard: List<Float>,
     val card: CardSize,
+    /** By streak, from 0 to the goal. See shared/tools/build-assets.mjs for what each value means. */
+    val excitement: List<ExcitementLevel>,
+)
+
+@Serializable
+data class ExcitementLevel(
+    val creep: Float,
+    val sparks: Int,
+    val sway: Float,
+    val dim: Float,
+    val embers: Int,
+    val tremble: Float,
+    val glow: Float,
+    val pulse: Float,
+    val lightning: Float,
+    val near: Boolean,
+    val suspense: Float,
 )
 
 @Serializable data class CameraPlace(val position: List<Float>, val target: List<Float>)

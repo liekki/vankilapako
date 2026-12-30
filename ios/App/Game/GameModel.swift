@@ -110,6 +110,27 @@ final class GameModel {
         }
     }
 
+    #if DEBUG
+    /// Not during a guess or an animation, which would carry on into the new game.
+    var canReset: Bool {
+        switch phase {
+        case .ready, .finished, .retry, .loadFailed: true
+        default: false
+        }
+    }
+
+    /// Starts over as a new player, who gets a new deck.
+    func reset() async {
+        guard canReset else { return }
+        do {
+            try tokens.clear()
+            await load()
+        } catch {
+            phase = .loadFailed
+        }
+    }
+    #endif
+
     private func send(_ guess: Guess) async {
         phase = .waiting(guess)
         message = nil

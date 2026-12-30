@@ -9,7 +9,9 @@ final class GameScene: Stage {
     let root = Entity()
     /// With reduced motion, camera moves become fades through this callback (0 = clear, 1 = black).
     var setVeil: (Double) -> Void = { _ in }
-    var reduceMotion = false
+    var reduceMotion = false {
+        didSet { excitement.calm = reduceMotion }
+    }
 
     private let animator = Animator()
     private let layout: SceneLayout
@@ -31,9 +33,16 @@ final class GameScene: Stage {
     private let lampGlow = PointLight()
     private let fill = SpotLight()
     private let daylight = SpotLight()
+    private let excitement: Excitement
+    private let gripPosition: SIMD3<Float>
 
     private var cameraPose: (position: SIMD3<Float>, target: SIMD3<Float>)
     private var time: Float = 0
+    private var lampLevel: Float = 1
+    private var daylightLevel: Float = 0
+    /// How far the camera has moved from "play" to "close".
+    private var creep: Float = 0
+    private var cardAtRest = true
     private var hanging = false
     private var hangPose = Transform.identity
     private var mood = Mood.neutral
@@ -49,6 +58,8 @@ final class GameScene: Stage {
         layout = assets.layout
         art = assets.cards
         let build = try VoxelEntities(assets: assets)
+        excitement = try Excitement(build: build, levels: assets.layout.excitement)
+        gripPosition = SIMD3(assets.layout.hand.position)
 
         func place(_ name: String) throws -> (root: Entity, parts: [String: Entity]) {
             let model = try build.model(name)
@@ -78,7 +89,9 @@ final class GameScene: Stage {
         grip.position = handPosition
         grip.orientation = simd_quatf(angle: layout.hand.tilt * .pi / 180, axis: [1, 0, 0])
         grip.addChild(handModel.root)
+        grip.addChild(excitement.halo)
         reach.addChild(grip)
+        root.addChild(excitement.root)
         root.addChild(reach)
 
         let back = try VoxelEntities.texture(.cardBack(art))
@@ -100,7 +113,6 @@ final class GameScene: Stage {
         root.addChild(camera)
         addLights()
         aimCamera()
-        setLights(lamp: 1, daylight: 0)
         setDeck(52)
         pile.setCount(0)
     }
@@ -133,12 +145,19 @@ final class GameScene: Stage {
         for light in [lampLight, lampGlow, fill, daylight] as [Entity] { root.addChild(light) }
     }
 
-    private func setLights(lamp: Float, daylight day: Float) {
+    private func setLights(lamp: Float, daylight: Float) {
+        lampLevel = lamp
+        daylightLevel = daylight
+    }
+
+    private func applyLights() {
+        let lamp = lampLevel * excitement.lampBrightness
+        let day = daylightLevel
         lampLight.light.intensity = Light.lamp * lamp
         lampGlow.light.intensity = Light.glow * lamp
-        fill.light.intensity = Light.fill * (0.25 + 0.75 * lamp)
+        fill.light.intensity = Light.fill * (0.25 + 0.75 * lampLevel) * (1 - 0.8 * excitement.dim)
         daylight.light.intensity = Light.daylight * day
-        bulb.isEnabled = lamp > 0.3
+        bulb.isEnabled = lampLevel > 0.3
     }
 
     // MARK: - Every frame
@@ -147,15 +166,19 @@ final class GameScene: Stage {
         let delta = min(delta, 0.1)
         time += delta
         animator.tick(delta)
+        excitement.tick(delta)
+        applyLights()
+        grip.position = gripPosition + excitement.handOffset
 
         jailorParts["body"]?.scale.y = 1 + 0.008 * sin(time * 2)
         jailorParts["keys"]?.orientation = simd_quatf(angle: 0.12 * sin(time * 1.7), axis: [0, 0, 1])
-        lamp.orientation = simd_quatf(angle: reduceMotion ? 0 : 0.03 * sin(time * 1.1), axis: [0, 0, 1])
+        lamp.orientation = simd_quatf(angle: reduceMotion ? 0 : 0.03 * sin(time * 1.1) + excitement.lampSway, axis: [0, 0, 1])
         if time > nextBlink { nextBlink = time + .random(in: 2...5) }
         jailorParts["eyelids"]?.isEnabled = nextBlink - time < 0.12
         if mood == .sweating || mood == .shocked, let sweat = jailorParts["sweat"] {
             sweat.position.y = (9 - 3 * (time * 0.7).truncatingRemainder(dividingBy: 1)) * 0.045
         }
+        if cardAtRest { card.root.transform = deckTop }
         if hanging {
             var pose = hangPose
             pose.translation.y += 0.006 * sin(time * 5)
@@ -165,7 +188,23 @@ final class GameScene: Stage {
     }
 
     private func aimCamera() {
-        camera.look(at: cameraPose.target, from: cameraPose.position, relativeTo: nil)
+        let play = pose("play"), close = pose("close")
+        let shake = excitement.cameraOffset
+        camera.look(
+            at: cameraPose.target + (close.target - play.target) * creep + shake * 0.5,
+            from: eye + shake, relativeTo: nil
+        )
+    }
+
+    private var eye: SIMD3<Float> {
+        cameraPose.position + (pose("close").position - pose("play").position) * creep
+    }
+
+    private func setExcitement(_ level: Int, over duration: Float) {
+        excitement.set(level)
+        let from = creep
+        let to = excitement.creep
+        animator.start("creep", duration) { [self] t in creep = from + (to - from) * t }
     }
 
     // MARK: - Stage
@@ -173,6 +212,8 @@ final class GameScene: Stage {
     func setUp(_ state: GameState) {
         animator.cancelAll()
         hanging = false
+        creep = 0
+        excitement.set(state.status == .playing ? state.streak : 0)
         setVeil(0)
         jailor.position = SIMD3(layout.placements["jailor"]!)
         reach.position = .zero
@@ -196,6 +237,7 @@ final class GameScene: Stage {
     func playIntro() async {
         await animator.wait("introPause", reduceMotion ? 0.6 : 1.3)
         await glideCamera("play", 1.6)
+        setExcitement(excitement.level, over: 0.8)
     }
 
     func skipIntro() {
@@ -205,6 +247,7 @@ final class GameScene: Stage {
 
     func drag(_ offset: Double) {
         animator.cancel("card")
+        cardAtRest = false
         card.root.transform = dragPose(Float(offset))
     }
 
@@ -212,12 +255,13 @@ final class GameScene: Stage {
         animator.cancel("card") // Ends an unfinished hang, which would otherwise start hovering.
         hanging = false
         let from = card.root.transform
-        animator.start("card", 0.3, .overshoot) { [self] t in
+        animator.start("card", 0.3, .overshoot, done: { [self] in cardAtRest = !hanging }) { [self] t in
             card.root.transform = mix(from, deckTop, t)
         }
     }
 
     func hang(_ color: CardColor) {
+        cardAtRest = false
         let from = card.root.transform
         var pose = dragPose(color == .red ? -0.3 : 0.3)
         pose.translation += SIMD3(0, 0.03, 0.05)
@@ -229,6 +273,9 @@ final class GameScene: Stage {
 
     func flip(_ shown: Card) async {
         animator.finish("card")
+        cardAtRest = false
+        // The card hovers a little longer when there is more to lose.
+        if excitement.suspense > 0 { await animator.wait("suspense", excitement.suspense) }
         hanging = false
         card.setFace(faceTexture(shown))
         let from = card.root.transform
@@ -250,6 +297,13 @@ final class GameScene: Stage {
     func settle(correct: Bool, state: GameState) async {
         setMood(correct ? restingMood(state) : .smug)
         react(correct: correct)
+        if correct {
+            excitement.burst(from: card.root.position, streak: state.streak)
+            setExcitement(state.streak, over: 0.9)
+        } else {
+            excitement.collapse()
+            setExcitement(0, over: 0.25)
+        }
         await animator.wait("hold", 0.65)
         let from = card.root.transform
         var target = Transform(rotation: Self.faceUp, translation: SIMD3(layout.discard))
@@ -270,6 +324,9 @@ final class GameScene: Stage {
         case .playing: return
         case .escaped:
             setMood(.shocked)
+            excitement.finale(at: gripPosition)
+            await animator.wait("finale", 0.7)
+            setExcitement(0, over: 1.8)
             await animator.run("ending", 1.8) { [self] t in showEscaped(t) }
             await glideCamera("escaped", 1.4)
         case .out:
@@ -350,6 +407,7 @@ final class GameScene: Stage {
         card.setCount(1)
         card.root.isEnabled = count > 0
         card.root.transform = deckTop
+        cardAtRest = true
     }
 
     private func liftPile(_ count: Int) {
@@ -361,8 +419,8 @@ final class GameScene: Stage {
     private func dragPose(_ offset: Float) -> Transform {
         let top = deckTop
         let lift = min(1, abs(offset) * 12)
-        let toCamera = normalize(cameraPose.position - top.translation)
-        let distance = length(cameraPose.position - top.translation)
+        let toCamera = normalize(eye - top.translation)
+        let distance = length(eye - top.translation)
         let screenWidth = 2 * distance * tan(layout.fieldOfView * .pi / 360) * aspectRatio
         return Transform(
             rotation: grip.orientation * simd_quatf(angle: -offset * 0.6, axis: [0, 0, 1]),

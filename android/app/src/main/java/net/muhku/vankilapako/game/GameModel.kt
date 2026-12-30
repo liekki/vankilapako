@@ -31,6 +31,9 @@ sealed interface Phase {
     data object Finished : Phase
 }
 
+/** Not during a guess or an animation, which would carry on into the new game. */
+val Phase.canReset get() = this == Phase.Ready || this == Phase.Finished || this is Phase.Retry || this == Phase.LoadFailed
+
 enum class Message { CORRECT, WRONG, NEW_DAY }
 
 data class GameUi(
@@ -46,8 +49,8 @@ class GameModel(
     private val api: Api,
     private val tokens: TokenStore,
     private val stage: Stage,
-    /** Called with whether the guess was right, at the moment the card is shown. */
-    private val onResult: (Boolean) -> Unit = {},
+    /** Called at the moment the card is shown. */
+    private val onResult: (GuessResult) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val mutableUi = MutableStateFlow(GameUi())
@@ -111,6 +114,12 @@ class GameModel(
         }
     }
 
+    /** For debug builds: starts over as a new player, who gets a new deck. */
+    suspend fun reset() {
+        if (!phase.canReset) return
+        if (attempt { tokens.clear() }.isSuccess) load() else phase = Phase.LoadFailed
+    }
+
     private suspend fun send(guess: Guess) {
         mutableUi.update { it.copy(phase = Phase.Waiting(guess), message = null, dragOffset = 0f) }
         stage.hang(guess.color)
@@ -136,7 +145,7 @@ class GameModel(
         stage.flip(result.card)
         accept(result.state)
         mutableUi.update { it.copy(message = if (result.correct) Message.CORRECT else Message.WRONG) }
-        onResult(result.correct)
+        onResult(result)
         stage.settle(result.correct, result.state)
         if (result.state.status == GameStatus.PLAYING) {
             phase = Phase.Ready

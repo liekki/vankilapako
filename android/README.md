@@ -10,7 +10,9 @@ Needs JDK 17 or newer and the Android SDK. On this Mac:
 - **Playthrough:** with the emulator running, `./playthrough.sh` plays the app against a local server on
   port 5055 and saves screenshots to `app/build/screenshots`. Needs Node 24.
 
-`assembleRelease` makes an unsigned APK. Signing for Google Play isn't set up yet.
+`assembleRelease` makes a signed APK if `~/.android/vankilapako-signing.properties` exists, with `storeFile`
+and `password` for a key named `vankilapako`; otherwise the APK is unsigned. Back up both that file and the
+key: without them, installed apps can't be updated.
 
 ## Filament
 

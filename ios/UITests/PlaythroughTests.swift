@@ -61,6 +61,11 @@ final class PlaythroughTests: XCTestCase {
         }
         XCTAssertTrue(app.descendants(matching: .any)["ending"].waitForExistence(timeout: 15))
         snapshot("8-out")
+        app.buttons["reset"].tap()
+        waitForTurn()
+        XCTAssertEqual(app.staticTexts["streak"].label, "Putki 0/10")
+        XCTAssertEqual(app.staticTexts["cardsLeft"].label, "Kortteja jäljellä 11")
+        snapshot("9-reset")
     }
 
     /// Deck: twelve red cards. The script stops the server during the game and later starts it again.
