@@ -15,7 +15,7 @@ function check(name: string, body: unknown) {
 
 test("responses match the shared examples", async () => {
   const s = await startServer({ deck: [BLACK, ...repeat(RED, 51)] });
-  const short = await startServer({ deck: [RED] });
+  const short = await startServer({ deck: [BLACK, ...repeat(RED, 9)] });
   try {
     const token = await s.newPlayer();
     check("today-new", (await s.today(token)).body);

@@ -44,7 +44,9 @@ export function applyGuess(
   const correct = colorOf(card) === guess;
   const position = progress.position + 1;
   const streak = correct ? progress.streak + 1 : 0;
-  // Reaching the goal wins even on the very last card.
-  const status = streak >= GOAL ? "escaped" : position >= deck.length ? "out" : "playing";
+  // The day ends as soon as the cards left can't complete the streak. In a full deck that only
+  // happens after a wrong guess with fewer than GOAL cards left.
+  const cardsLeft = deck.length - position;
+  const status = streak >= GOAL ? "escaped" : streak + cardsLeft < GOAL ? "out" : "playing";
   return { card, correct, progress: { position, streak, status } };
 }

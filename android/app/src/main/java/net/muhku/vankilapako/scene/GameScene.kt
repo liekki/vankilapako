@@ -269,7 +269,7 @@ class GameScene private constructor(
         setLights(1 - 0.4f * t, phase(t, 0.55f, 1f))
     }
 
-    /** The jailor pockets the empty hand and the lamp flickers out. */
+    /** The jailor pockets the deck and the lamp flickers out. */
     private fun showOut(t: Float) {
         val retreat = phase(t, 0f, 0.5f)
         reach.pose = Pose(Vec3(0f, -0.15f, -0.9f) * retreat)

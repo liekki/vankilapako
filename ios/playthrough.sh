@@ -15,7 +15,7 @@ for name in "$@"; do
   data=$(mktemp -d)
   case $name in
     testEscape|testConnectionLost) deck="QH 7D KH 2D 10H AD 9H 4D JH 5H 3D 8H" ;;
-    testDeckRunsOut) deck="QH 7D" ;;
+    testDeckRunsOut) deck="QH 2S 7D KH 2D 10H AD 9H 4D JH 5H" ;;
     *) deck="" ;;
   esac
   if [ $name = testConnectionLost ]; then

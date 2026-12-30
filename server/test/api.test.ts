@@ -52,7 +52,7 @@ serverTest("ten in a row escapes, counts it once, and locks the day", { deck: re
   assert.equal(next.body.error, "day_over");
 });
 
-serverTest("a repeated guess returns the first result, even with another colour", { deck: [RED, BLACK, RED] }, async (s) => {
+serverTest("a repeated guess returns the first result, even with another colour", { deck: [RED, BLACK, ...repeat(RED, 10)] }, async (s) => {
   const token = await s.newPlayer();
   const first = await s.guess(token, 0, "red");
   const repeated = await s.guess(token, 0, "black");
@@ -61,7 +61,7 @@ serverTest("a repeated guess returns the first result, even with another colour"
   assert.equal(repeated.body.state.nextIndex, 1);
 });
 
-serverTest("the guess that emptied the deck can be repeated", { deck: [RED] }, async (s) => {
+serverTest("the guess that ended the day can be repeated", { deck: [BLACK, ...repeat(RED, 9)] }, async (s) => {
   const token = await s.newPlayer();
   const first = await s.guess(token, 0, "red");
   assert.equal(first.body.state.status, "out");

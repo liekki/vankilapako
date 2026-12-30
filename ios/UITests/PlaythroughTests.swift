@@ -51,7 +51,7 @@ final class PlaythroughTests: XCTestCase {
         snapshot("7-escaped-after-restart")
     }
 
-    /// Deck: two red cards, then a new player.
+    /// Deck: a red card, a black one, then nine more: too few to start again after the wrong guess.
     func testDeckRunsOut() {
         app.launch()
         for _ in 0..<2 {

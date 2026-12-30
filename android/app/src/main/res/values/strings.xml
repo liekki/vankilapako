@@ -9,7 +9,7 @@
     <string name="wrong">Väärin! Takaisin alkuun.</string>
     <string name="escaped">Vapaa!</string>
     <string name="escapes">Paot: %1$d</string>
-    <string name="out">Pakka loppui. Uusi yritys huomenna.</string>
+    <string name="out">Kortit eivät enää riitä. Uusi yritys huomenna.</string>
     <string name="next_deck">Uusi pakka %1$s</string>
     <string name="offline">Ei yhteyttä</string>
     <string name="retry">Yritä uudelleen</string>

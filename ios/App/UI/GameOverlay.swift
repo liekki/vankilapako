@@ -65,7 +65,7 @@ struct GameOverlay: View {
                 if state.status == .escaped {
                     Text("Vapaa!").font(.pixel(70)).foregroundStyle(Color.gold)
                 } else {
-                    Text("Pakka loppui. Uusi yritys huomenna.").font(.pixel(32))
+                    Text("Kortit eivät enää riitä. Uusi yritys huomenna.").font(.pixel(32))
                 }
                 Text("Paot: \(state.escapes)").font(.pixel(30)).accessibilityIdentifier("escapes")
                 if let countdown = model.countdown {

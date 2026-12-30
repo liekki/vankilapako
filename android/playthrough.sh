@@ -16,7 +16,7 @@ trap '[ -z "$server" ] || kill "$server" 2>/dev/null || true' EXIT
 for name in "$@"; do
   case $name in
     escape) deck="QH 7D KH 2D 10H AD 9H 4D JH 5H 3D 8H" ;;
-    deckRunsOut) deck="QH 7D" ;;
+    deckRunsOut) deck="QH 2S 7D KH 2D 10H AD 9H 4D JH 5H" ;;
     *) deck="" ;;
   esac
   if [ -n "$deck" ]; then

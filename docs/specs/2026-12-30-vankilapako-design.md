@@ -5,7 +5,7 @@
 A very simple, native iOS and Android game in Finnish about breaking out of
 prison. A jailor holds a deck of cards. The player swipes to guess whether the
 next card is red or black. Ten correct guesses in a row means freedom. One deck
-per day; if it runs out, the player waits for tomorrow.
+per day; when too few cards are left to make ten, the player waits for tomorrow.
 
 Success for v1: both apps play a full day against the server, on simulator and
 emulator, with the voxel scene, all Finnish text and both endings.
@@ -33,8 +33,8 @@ friend groups), accounts, leaderboards, store listings.
 - A game is `playing`, `escaped` or `out`.
   - Streak reaches 10: `escaped`, and total escapes goes up by 1. This wins over
     `out` if it happens on the last card.
-  - No cards left otherwise: `out`.
-  - Play continues to the last card even when 10 is no longer reachable.
+  - A wrong guess with fewer than 10 cards left: `out`, because 10 in a row is no
+    longer possible. (Changed 2026-12-31; play used to continue to the last card.)
 - `escaped` and `out` lock the game until the next day.
 - A day is a calendar date in `Europe/Helsinki`. At midnight an unfinished game
   ends and the next one starts with a new deck and streak 0.
@@ -189,7 +189,7 @@ The countdown uses `serverTime` to correct for a wrong phone clock.
 - Cards are thin boxes with pixel-art faces. The face is only set after the
   server's answer arrives.
 - **escaped**: the cell door swings open to daylight.
-- **out**: the jailor pockets the empty hand and the lamp goes off.
+- **out**: the jailor pockets the deck and the lamp goes off.
 - With the system's reduced-motion setting on, camera moves become fades.
 
 Models are JSON: named parts, each with a pivot and a list of coloured boxes on
@@ -207,7 +207,7 @@ an integer grid. Colours refer to one shared palette. Animation is in app code.
 | Wrong | Väärin! Takaisin alkuun. |
 | Escaped | Vapaa! |
 | Total escapes | Paot: 3 |
-| Out | Pakka loppui. Uusi yritys huomenna. |
+| Out | Kortit eivät enää riitä. Uusi yritys huomenna. |
 | Countdown | Uusi pakka 05:12:44 |
 | Offline | Ei yhteyttä |
 | Retry | Yritä uudelleen |

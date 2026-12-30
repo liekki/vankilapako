@@ -294,7 +294,7 @@ final class GameScene: Stage {
         setLights(lamp: 1 - 0.4 * t, daylight: phase(t, 0.55, 1))
     }
 
-    /// The jailor pockets the empty hand and the lamp flickers out.
+    /// The jailor pockets the deck and the lamp flickers out.
     private func showOut(_ t: Float) {
         let retreat = phase(t, 0, 0.5)
         reach.position = SIMD3(0, -0.15, -0.9) * retreat

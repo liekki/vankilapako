@@ -1,13 +1,13 @@
 {
   "date": "2026-12-30",
   "status": "out",
-  "streak": 1,
+  "streak": 0,
   "goal": 10,
-  "cardsLeft": 0,
+  "cardsLeft": 9,
   "nextIndex": 1,
   "lastCard": {
-    "rank": "Q",
-    "suit": "hearts"
+    "rank": "2",
+    "suit": "spades"
   },
   "escapes": 0,
   "serverTime": "2026-12-30T18:00:00Z",
