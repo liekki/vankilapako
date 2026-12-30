@@ -1,0 +1,49 @@
+# Tests the server and pushes it to the Dokku app `vankilapako` whenever server/ changes on main.
+# DOKKU_SSH_KEY is the key `vankilapako-github-deploy`, added on the server with `dokku ssh-keys:add`.
+name: Deploy server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Dokku refuses pushes from a shallow clone
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Test
+        working-directory: server
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Push to Dokku
+        env:
+          DOKKU_SSH_KEY: ${{ secrets.DOKKU_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DOKKU_SSH_KEY" > ~/.ssh/dokku && chmod 600 ~/.ssh/dokku
+          echo '<known_hosts line>' >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/dokku -o IdentitiesOnly=yes"
+          git push ssh://dokku@<host>:<port>/vankilapako HEAD:refs/heads/main

@@ -17,30 +17,31 @@ reach either ending. It is refused when `NODE_ENV=production`.
 After an intended API change, run `npm run update-examples` and then both apps'
 tests.
 
-## Dokku setup, once
+## Deploying
 
-On the server:
+The server runs as the Dokku app `vankilapako` at https://vankilapako.muhku.net.
+Pushing a change in `server/` to `main` on GitHub tests and deploys it
+(`.github/workflows/deploy.yml`).
 
-    dokku apps:create vankilapako
-    dokku builder:set vankilapako build-dir server
-    dokku domains:set vankilapako vankilapako.muhku.net
-    dokku storage:ensure-directory vankilapako
-    dokku storage:mount vankilapako /var/lib/dokku/data/storage/vankilapako:/data
-    dokku ports:set vankilapako http:80:5000
+To deploy by hand, add the remote once per clone, then push:
 
-On your computer, from the repository root:
-
-    git remote add dokku dokku@<host>:vankilapako
+    git remote add dokku ssh://dokku@<host>:<port>/vankilapako
     git push dokku main
 
-Then, on the server, once DNS points at it and ports 80 and 443 are reachable
-from the internet:
+## Dokku setup, once
 
-    dokku letsencrypt:set vankilapako email YOUR_EMAIL
-    dokku letsencrypt:enable vankilapako
-    dokku letsencrypt:cron-job --add
+Already done; kept for rebuilding the app from scratch. On your computer:
 
-Later deploys are just `git push dokku main`.
+    alias dokku-host='ssh -p <port> dokku@<host>'
+    dokku-host apps:create vankilapako
+    dokku-host builder:set vankilapako build-dir server
+    dokku-host domains:set vankilapako vankilapako.muhku.net
+    dokku-host storage:ensure-directory vankilapako
+    dokku-host storage:mount vankilapako /var/lib/dokku/data/storage/vankilapako:/data
+    dokku-host ports:set vankilapako http:80:5000
+
+The host's `auto-https` plugin gets a Let's Encrypt certificate after the first
+deploy.
 
 ## Backup
 
