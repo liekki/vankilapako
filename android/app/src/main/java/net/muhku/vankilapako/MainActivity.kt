@@ -1,0 +1,112 @@
+package net.muhku.vankilapako
+
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Choreographer
+import android.view.HapticFeedbackConstants
+import android.view.SurfaceView
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import net.muhku.vankilapako.game.ApiClient
+import net.muhku.vankilapako.game.GameModel
+import net.muhku.vankilapako.game.KeystoreTokenStore
+import net.muhku.vankilapako.scene.GameScene
+import net.muhku.vankilapako.ui.GameScreen
+
+class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
+    private var scene: GameScene? = null
+    private var model by mutableStateOf<GameModel?>(null)
+    private var veil by mutableFloatStateOf(0f)
+    private var lastFrame = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        WindowInsetsControllerCompat(window, window.decorView).run {
+            hide(WindowInsetsCompat.Type.statusBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        val surface = SurfaceView(this)
+        setContent { GameScreen(model, surface, { veil }, lifecycleScope) }
+
+        lifecycleScope.launch {
+            val scene = GameScene.create(assets, surface, ::isMotionReduced) { veil = it }
+            this@MainActivity.scene = scene
+            scene.awaitReady()
+            val model = GameModel(ApiClient(BuildConfig.BASE_URL), KeystoreTokenStore(applicationContext), scene, ::vibrate)
+            this@MainActivity.model = model
+            launch { model.load() }
+            launch { refreshWhenResumed(model) }
+            launch { refreshAtMidnight(model) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lastFrame = 0
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun onPause() {
+        Choreographer.getInstance().removeFrameCallback(this)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        scene?.destroy()
+        scene = null
+    }
+
+    override fun doFrame(frameTimeNanos: Long) {
+        Choreographer.getInstance().postFrameCallback(this)
+        val seconds = if (lastFrame == 0L) 0f else (frameTimeNanos - lastFrame) / 1e9f
+        lastFrame = frameTimeNanos
+        scene?.tick(seconds, frameTimeNanos)
+    }
+
+    private suspend fun refreshWhenResumed(model: GameModel) =
+        // The game's own coroutine must outlive a pause, so it isn't started inside this block.
+        repeatOnLifecycle(Lifecycle.State.RESUMED) { lifecycleScope.launch { model.refresh() } }
+
+    private suspend fun refreshAtMidnight(model: GameModel) =
+        model.ui.map { it.countdown }.distinctUntilChanged().collectLatest { countdown ->
+            if (countdown == null) return@collectLatest
+            delay(countdown.remaining(System.currentTimeMillis()) + 1_000)
+            while (true) {
+                lifecycleScope.launch { model.refresh() }
+                delay(10_000)
+            }
+        }
+
+    private fun isMotionReduced() =
+        Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+    private fun vibrate(correct: Boolean) {
+        val effect = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R ->
+                if (correct) HapticFeedbackConstants.KEYBOARD_TAP else HapticFeedbackConstants.LONG_PRESS
+            correct -> HapticFeedbackConstants.CONFIRM
+            else -> HapticFeedbackConstants.REJECT
+        }
+        window.decorView.performHapticFeedback(effect)
+    }
+}

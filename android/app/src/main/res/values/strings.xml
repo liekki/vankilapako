@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="fi">
+    <string name="app_name">Vankilapako</string>
+    <string name="red">Punainen</string>
+    <string name="black">Musta</string>
+    <string name="streak">Putki %1$d/%2$d</string>
+    <string name="cards_left">Kortteja jäljellä %1$d</string>
+    <string name="correct">Oikein!</string>
+    <string name="wrong">Väärin! Takaisin alkuun.</string>
+    <string name="escaped">Vapaa!</string>
+    <string name="escapes">Paot: %1$d</string>
+    <string name="out">Pakka loppui. Uusi yritys huomenna.</string>
+    <string name="next_deck">Uusi pakka %1$s</string>
+    <string name="offline">Ei yhteyttä</string>
+    <string name="retry">Yritä uudelleen</string>
+    <string name="new_day">Uusi päivä, uusi pakka</string>
+    <string name="skip">Ohita</string>
+    <string name="loading">Ladataan</string>
+    <!-- Read aloud: suit, rank, result, streak. -->
+    <string name="spoken_result">%1$s %2$s. %3$s Putki %4$d.</string>
+    <string name="hearts">hertta</string>
+    <string name="diamonds">ruutu</string>
+    <string name="spades">pata</string>
+    <string name="clubs">risti</string>
+    <string name="ace">ässä</string>
+    <string name="jack">jätkä</string>
+    <string name="queen">rouva</string>
+    <string name="king">kuningas</string>
+</resources>

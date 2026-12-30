@@ -1,0 +1,12 @@
+material {
+    name : glow,
+    shadingModel : unlit,
+    requires : [ uv0 ],
+    parameters : [ { type : sampler2d, name : colors } ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = vec4(texture(materialParams_colors, getUV0()).rgb, 1.0);
+    }
+}

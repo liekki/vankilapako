@@ -1,0 +1,15 @@
+material {
+    name : lit,
+    shadingModel : lit,
+    requires : [ uv0 ],
+    parameters : [ { type : sampler2d, name : colors } ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = vec4(texture(materialParams_colors, getUV0()).rgb, 1.0);
+        material.roughness = 1.0;
+        material.metallic = 0.0;
+        material.reflectance = 0.0;
+    }
+}

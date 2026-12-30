@@ -1,0 +1,12 @@
+{
+  "sourceLanguage" : "fi",
+  "strings" : {
+    "Ei yhteyttä" : {}, "Kortteja jäljellä %lld" : {}, "Musta" : {}, "Oikein!" : {},
+    "Pakka loppui. Uusi yritys huomenna." : {}, "Paot: %lld" : {}, "Punainen" : {}, "Putki %lld/%lld" : {},
+    "Uusi pakka %@" : {}, "Uusi päivä, uusi pakka" : {}, "Vankilapako" : {}, "Vapaa!" : {},
+    "Väärin! Takaisin alkuun." : {}, "Yritä uudelleen" : {}, "Ohita" : {}, "Ladataan" : {},
+    "%@ %@. %@ Putki %lld." : {}, "hertta" : {}, "ruutu" : {}, "pata" : {}, "risti" : {},
+    "ässä" : {}, "jätkä" : {}, "rouva" : {}, "kuningas" : {}
+  },
+  "version" : "1.0"
+}

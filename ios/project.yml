@@ -1,0 +1,57 @@
+name: Vankilapako
+options:
+  bundleIdPrefix: net.muhku
+  deploymentTarget: { iOS: "18.0" }
+  developmentLanguage: fi
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Vankilapako:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: ../shared/assets
+        buildPhase: resources
+      - path: ../shared/fonts/Jersey10.ttf
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.muhku.vankilapako
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Vankilapako
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.card-games
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        # Only debug builds may use unencrypted HTTP, for the local server.
+        Debug: { INFOPLIST_FILE: Support/Debug-Info.plist }
+  VankilapakoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+      - path: ../shared/api-examples
+        buildPhase: resources
+    dependencies: [{ target: Vankilapako }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+  VankilapakoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Vankilapako }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, INFOPLIST_FILE: Support/Debug-Info.plist } }
+schemes:
+  Vankilapako:
+    build: { targets: { Vankilapako: all, VankilapakoTests: [test], VankilapakoUITests: [test] } }
+    test: { targets: [VankilapakoTests] }
+  VankilapakoUITests:
+    build: { targets: { Vankilapako: all, VankilapakoUITests: [test] } }
+    test: { targets: [VankilapakoUITests] }

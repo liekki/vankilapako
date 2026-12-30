@@ -1,0 +1,116 @@
+import RealityKit
+import SwiftUI
+
+struct GameView: View {
+    @State private var scene: GameScene
+    @State private var model: GameModel
+    @State private var veil = 0.0
+    @State private var updates: EventSubscription?
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init() {
+        // The scene only fails to load if the app was built without its art.
+        let scene = try! GameScene()
+        _scene = State(initialValue: scene)
+        _model = State(initialValue: GameModel(api: ApiClient(), tokens: KeychainTokenStore(), stage: scene))
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.black
+                RealityView { content in
+                    content.camera = .virtual
+                    if let ambient = Self.ambientLight { content.environment = .skybox(ambient) }
+                    content.add(scene.root)
+                    updates = content.subscribe(to: SceneEvents.Update.self) { event in
+                        MainActor.assumeIsolated { scene.tick(Float(event.deltaTime)) }
+                    }
+                }
+                .accessibilityHidden(true)
+                Color.black.opacity(veil).allowsHitTesting(false)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(swipe(width: geometry.size.width))
+                    .onTapGesture { model.skipIntro() }
+                    .accessibilityHidden(true)
+                GameOverlay(model: model)
+                    .padding(.top, geometry.safeAreaInsets.top)
+                    .padding(.bottom, geometry.safeAreaInsets.bottom)
+            }
+            .ignoresSafeArea()
+            .onAppear {
+                let height = geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
+                scene.aspectRatio = Float(geometry.size.width / height)
+            }
+        }
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+        .task {
+            scene.reduceMotion = reduceMotion
+            scene.setVeil = { veil = $0 }
+            model.onResult = Self.announce
+            await model.load()
+        }
+        .task(id: model.countdown) {
+            // Fetch the new deck when the countdown ends.
+            guard let countdown = model.countdown else { return }
+            var delay = countdown.remaining(at: .now) + 1
+            while (try? await Task.sleep(for: .seconds(delay))) != nil {
+                await model.refresh()
+                delay = 10
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.refresh() } }
+        }
+        .onChange(of: reduceMotion) { _, value in scene.reduceMotion = value }
+    }
+
+    private func swipe(width: Double) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { model.drag($0.translation.width / width) }
+            .onEnded { value in
+                Task { await model.release(offset: value.translation.width / width, velocity: value.velocity.width / width) }
+            }
+    }
+
+    private static func announce(_ result: GuessResult) {
+        UIImpactFeedbackGenerator(style: result.correct ? .light : .heavy).impactOccurred()
+        let outcome = result.correct ? String(localized: "Oikein!") : String(localized: "Väärin! Takaisin alkuun.")
+        AccessibilityNotification.Announcement(
+            String(localized: "\(result.card.suit.spoken) \(result.card.spokenRank). \(outcome) Putki \(result.state.streak).")
+        ).post()
+    }
+
+    /// Weak, even light so that shadows are dark but not black.
+    private static let ambientLight: EnvironmentResource? = {
+        var image = PixelImage(width: 64, height: 32, hex: "#50525e")
+        for y in 0..<12 { for x in 0..<64 { image.set(x, y, (104, 102, 112)) } }
+        return try? EnvironmentResource(equirectangular: image.cgImage)
+    }()
+}
+
+private extension Suit {
+    var spoken: String {
+        switch self {
+        case .hearts: String(localized: "hertta")
+        case .diamonds: String(localized: "ruutu")
+        case .spades: String(localized: "pata")
+        case .clubs: String(localized: "risti")
+        }
+    }
+}
+
+private extension Card {
+    var spokenRank: String {
+        switch rank {
+        case "A": String(localized: "ässä")
+        case "J": String(localized: "jätkä")
+        case "Q": String(localized: "rouva")
+        case "K": String(localized: "kuningas")
+        default: rank
+        }
+    }
+}
