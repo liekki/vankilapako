@@ -1,0 +1,80 @@
+# Tests and builds the Android app and publishes it as a GitHub prerelease whenever the app changes on main.
+# ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD hold the signing key described in android/README.md.
+name: Android alpha
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "shared/**"
+      - ".github/workflows/android-alpha.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-alpha
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # SHA-256 of the signing certificate. An APK signed with another key can't update installed apps.
+      CERT_SHA256: 57524ec3b591d188a2b2bc48a4734db7af2cc53faa260415dca897ff7b0c9198
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The release notes list the commits since the last alpha
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Test
+        working-directory: android
+        run: ./gradlew testDebugUnitTest
+
+      - name: Set up signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > ~/.android/vankilapako-release.jks
+          printf 'storeFile=%s\npassword=%s\n' "$HOME/.android/vankilapako-release.jks" "$KEYSTORE_PASSWORD" \
+            > ~/.android/vankilapako-signing.properties
+
+      - name: Build
+        working-directory: android
+        run: |
+          number=$((GITHUB_RUN_NUMBER + 1)) # Local builds are version 1
+          ./gradlew assembleRelease -PalphaNumber="$number"
+          apk=app/build/outputs/apk/release/app-release.apk
+          badging=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk")
+          version=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+          test -n "$version"
+          certs=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")
+          grep -q "SHA-256 digest: $CERT_SHA256" <<< "$certs"
+          cp "$apk" "$RUNNER_TEMP/vankilapako-$version.apk"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*-alpha.*' 2>/dev/null || true)
+          if [ -n "$last" ]; then
+            git log --no-merges --format='- %s' "$last..HEAD" -- android shared > "$RUNNER_TEMP/notes.md"
+          else
+            echo "First alpha." > "$RUNNER_TEMP/notes.md"
+          fi
+          gh release create "v$VERSION" "$RUNNER_TEMP/vankilapako-$VERSION.apk" \
+            --prerelease --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

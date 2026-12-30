@@ -10,6 +10,9 @@ plugins {
 val signingFile = File(System.getProperty("user.home"), ".android/vankilapako-signing.properties")
 val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use(::load) }
 
+// Set by the alpha workflow (-PalphaNumber=N). Each alpha needs a higher number to install over the last.
+val alphaNumber = providers.gradleProperty("alphaNumber").orNull?.toInt()
+
 android {
     namespace = "net.muhku.vankilapako"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -19,8 +22,8 @@ android {
         applicationId = "net.muhku.vankilapako"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = alphaNumber ?: 1
+        versionName = "1.0.0" + (alphaNumber?.let { "-alpha.$it" } ?: "")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
