@@ -54,11 +54,11 @@ const jailor = {
       box("skin", [-8, 5, -1], [1, 4, 3]), box("skin", [7, 5, -1], [1, 4, 3]),
       box("white", [-5, 8, 5], [4, 2, 1]), box("white", [1, 8, 5], [4, 2, 1]),
       box("skinDark", [-5, 7, 5], [4, 1, 1]), box("skinDark", [1, 7, 5], [4, 1, 1]),
-      box("nose", [-2, 5, 6], [4, 3, 2]), box("nose", [-1, 8, 6], [2, 1, 1]),
+      box("nose", [-2, 6, 6], [4, 2, 2]), box("nose", [-1, 8, 6], [2, 1, 1]),
       box("skinDark", [-3, 1, 5], [6, 1, 1]),
     ], { parent: "body" }),
     part("pupils", [0, 8, 5.2], [box("ink", [-4, 0, 0], [2, 2, 1]), box("ink", [2, 0, 0], [2, 2, 1])], { parent: "head" }),
-    part("eyelids", [0, 8, 5.3], [box("skinDark", [-5, 0, 0], [4, 2, 1]), box("skinDark", [1, 0, 0], [4, 2, 1])],
+    part("eyelids", [0, 8.05, 5.3], [box("skinDark", [-5, 0, 0], [4, 2, 1]), box("skinDark", [1, 0, 0], [4, 2, 1])],
       { parent: "head", hidden: true }),
     part("browLeft", [-3, 11, 5.5], [box("hair", [-3, 0, 0], [5, 1, 1])], { parent: "head" }),
     part("browRight", [3, 11, 5.5], [box("hair", [-2, 0, 0], [5, 1, 1])], { parent: "head" }),
@@ -70,9 +70,9 @@ const jailor = {
     part("mouthSmug", [0, 2, 5.2], [
       box("white", [-4, 0, 0], [8, 2, 1]), box("mouth", [-4, 0, 0], [8, 1, 1]),
     ], { parent: "head", hidden: true }),
-    part("mouthWorried", [0, 1, 5.3], [box("mouth", [-2, 0, 0], [4, 3, 1]), box("white", [-2, 2, 0], [4, 1, 1])],
+    part("mouthWorried", [0, 1.1, 5.3], [box("mouth", [-2, 0, 0], [4, 3, 1]), box("white", [-2, 2, 0], [4, 1, 1])],
       { parent: "head", hidden: true }),
-    part("sweat", [0, 9, 6], [
+    part("sweat", [0.1, 9.05, 6.15], [
       box("sweat", [-7, 0, 0], [1, 2, 1]), box("sweat", [6, -3, 0], [1, 2, 1]), box("sweat", [5, 2, 0], [1, 1, 1]),
     ], { parent: "head", hidden: true }),
     part("cap", [0, 13, 0], [
@@ -342,8 +342,8 @@ const scene = {
     out: { position: [0, 1.5, 2.6], target: [0, 1.35, 0] },
   },
   placements: {
-    jailor: [0, 0, -0.35], door: [-0.8, 0, 0.5], bars: [0, 0, 0.5], backWall: [0, 0, -1.8],
-    exitDoor: [-0.55, 0, -1.78], room: [0, 0, 0], lamp: [0.55, 2.8, 0.15], outside: [0, 0, -5],
+    jailor: [0, 0, -0.35], door: [-0.8, 0, 0.5], bars: [0, 0, 0.5], backWall: [0, 0, -1.79],
+    exitDoor: [-0.55, 0, -1.77], room: [0, 0, 0], lamp: [0.55, 2.8, 0.15], outside: [0, 0, -5],
   },
   shoulder: [-0.45, 1.05, -0.3],
   hand: { position: [0, 1.1, 0.72], tilt: -20 },
@@ -382,4 +382,46 @@ write("expected-faces", expected);
 for (const [name, rows] of [...Object.entries(ranks), ...Object.entries(suitsLarge), ...Object.entries(suitsSmall)]) {
   if (new Set(rows.map((r) => r.length)).size !== 1) throw new Error(`Uneven rows in ${name}`);
 }
+
+// --- Flicker check --------------------------------------------------------------
+// Two parts with overlapping faces in the same plane flicker, because neither is in front.
+// The arm and hand are left out: they are placed at an angle by the apps.
+const planes = new Map();
+for (const [model, { unit, parts }] of Object.entries(models)) {
+  if (!scene.placements[model]) continue;
+  const origins = {};
+  for (const { name, parent, pivot, boxes } of parts) {
+    const base = parent ? origins[parent] : scene.placements[model];
+    const origin = (origins[name] = pivot.map((v, axis) => base[axis] + v * unit));
+    const voxels = new Set();
+    for (const { from, size } of boxes) {
+      for (let x = 0; x < size[0]; x++) for (let y = 0; y < size[1]; y++) for (let z = 0; z < size[2]; z++) {
+        voxels.add([from[0] + x, from[1] + y, from[2] + z].join());
+      }
+    }
+    for (const key of voxels) {
+      const voxel = key.split(",").map(Number);
+      for (const axis of [0, 1, 2]) for (const side of [0, 1]) {
+        const next = voxel.map((v, i) => (i === axis ? v + (side ? 1 : -1) : v));
+        if (voxels.has(next.join())) continue;
+        const [u, v] = [0, 1, 2].filter((i) => i !== axis).map((i) => origin[i] + voxel[i] * unit);
+        const plane = `${axis}${side}${Math.round((origin[axis] + (voxel[axis] + side) * unit) * 2000)}`;
+        if (!planes.has(plane)) planes.set(plane, []);
+        planes.get(plane).push({ part: `${model}.${name}`, u, v, unit });
+      }
+    }
+  }
+}
+const flickering = new Set();
+for (const faces of planes.values()) {
+  if (new Set(faces.map((f) => f.part)).size < 2) continue;
+  for (const a of faces) for (const b of faces) {
+    const overlaps = (i) => Math.min(a[i] + a.unit, b[i] + b.unit) - Math.max(a[i], b[i]) > 0.001;
+    // The jailor only ever shows one mouth at a time.
+    if (a.part.includes(".mouth") && b.part.includes(".mouth")) continue;
+    if (a.part < b.part && overlaps("u") && overlaps("v")) flickering.add(`${a.part} and ${b.part}`);
+  }
+}
+if (flickering.size) throw new Error(`These parts would flicker: ${[...flickering].join("; ")}`);
+
 console.log(expected, "total", Object.values(expected).reduce((a, b) => a + b));
