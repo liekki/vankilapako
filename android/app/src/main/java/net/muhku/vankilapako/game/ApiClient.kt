@@ -17,7 +17,7 @@ interface Api {
     suspend fun guess(guess: Guess, token: String): GuessResult
 }
 
-class ApiClient(private val baseUrl: String) : Api, BlockApi {
+class ApiClient(private val baseUrl: String) : Api, BlockApi, PushApi {
     @Serializable
     private data class NewPlayer(val token: String)
 
@@ -45,6 +45,18 @@ class ApiClient(private val baseUrl: String) : Api, BlockApi {
         send(BlockAnswer.serializer(), "POST", "/v1/block/leave", token)
     }
 
+    @Serializable
+    private data class PushAddress(val platform: String, val token: String)
+
+    override suspend fun turnPushOn(address: String, token: String) {
+        val body = json.encodeToString(PushAddress.serializer(), PushAddress("android", address))
+        send(PushAnswer.serializer(), "PUT", "/v1/push", token, body)
+    }
+
+    override suspend fun turnPushOff(token: String) {
+        send(PushAnswer.serializer(), "DELETE", "/v1/push", token)
+    }
+
     private suspend fun enter(path: String, member: NewMember, token: String): Block =
         send(BlockAnswer.serializer(), "POST", path, token, json.encodeToString(NewMember.serializer(), member)).block
             ?: throw ApiException.Unavailable()
@@ -69,7 +81,7 @@ class ApiClient(private val baseUrl: String) : Api, BlockApi {
             connection.connectTimeout = TIMEOUT_MS.toInt()
             connection.readTimeout = TIMEOUT_MS.toInt()
             token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
-            if (method == "POST") {
+            if (method == "POST" || method == "PUT") {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.outputStream.use { it.write((body ?: "").toByteArray()) }

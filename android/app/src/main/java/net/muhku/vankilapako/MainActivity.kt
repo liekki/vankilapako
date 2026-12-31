@@ -1,5 +1,9 @@
 package net.muhku.vankilapako
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -31,6 +37,10 @@ import net.muhku.vankilapako.game.GameModel
 import net.muhku.vankilapako.game.GuessResult
 import net.muhku.vankilapako.game.KeystoreTokenStore
 import net.muhku.vankilapako.game.Phase
+import net.muhku.vankilapako.game.PushModel
+import net.muhku.vankilapako.push.FirebasePhone
+import net.muhku.vankilapako.push.PreferencesPushChoice
+import net.muhku.vankilapako.push.PushService
 import net.muhku.vankilapako.scene.GameScene
 import net.muhku.vankilapako.ui.GameScreen
 
@@ -38,6 +48,11 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
     private var scene: GameScene? = null
     private var model by mutableStateOf<GameModel?>(null)
     private var blocks by mutableStateOf<BlockModel?>(null)
+    private var push by mutableStateOf<PushModel?>(null)
+    private var enteredBlock = false
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        lifecycleScope.launch { push?.answer(allowed) }
+    }
     private var veil by mutableFloatStateOf(0f)
     private var lastFrame = 0L
 
@@ -49,7 +64,7 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         val surface = SurfaceView(this)
-        setContent { GameScreen(model, blocks, surface, { veil }, lifecycleScope) }
+        setContent { GameScreen(model, blocks, push, surface, { veil }, lifecycleScope, ::togglePush) }
 
         lifecycleScope.launch {
             val scene = GameScene.create(assets, surface, ::isMotionReduced) { veil = it }
@@ -58,14 +73,31 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
             val api = ApiClient(BuildConfig.BASE_URL)
             val tokens = KeystoreTokenStore(applicationContext)
             val model = GameModel(api, tokens, scene, ::vibrate)
-            val blocks = BlockModel(api, tokens, onEntered = model::refresh)
+            val blocks = BlockModel(api, tokens, onEntered = {
+                enteredBlock = true
+                model.refresh()
+            })
+            val push = PushModel(api, tokens, FirebasePhone(applicationContext), PreferencesPushChoice(applicationContext))
+            this@MainActivity.push = push
             this@MainActivity.model = model
             this@MainActivity.blocks = blocks
             launch { model.load() }
-            launch { refreshWhenResumed(model, blocks) }
-            launch { refreshBlock(model, blocks) }
+            launch { refreshWhenResumed(model, blocks, push) }
+            launch { refreshBlock(model, blocks, push) }
+            launch { askAboutPush(model, blocks, push) }
             launch { refreshAtMidnight(model) }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PushService.gameOpen = true
+        getSystemService(NotificationManager::class.java).cancelAll()
+    }
+
+    override fun onStop() {
+        PushService.gameOpen = false
+        super.onStop()
     }
 
     override fun onResume() {
@@ -92,18 +124,43 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
         scene?.tick(seconds, frameTimeNanos)
     }
 
-    private suspend fun refreshWhenResumed(model: GameModel, blocks: BlockModel) =
+    private suspend fun refreshWhenResumed(model: GameModel, blocks: BlockModel, push: PushModel) =
         // The game's own coroutine must outlive a pause, so it isn't started inside this block.
         repeatOnLifecycle(Lifecycle.State.RESUMED) {
             lifecycleScope.launch { model.refresh() }
+            lifecycleScope.launch { push.resumed() }
             if (blocks.ui.value.known) lifecycleScope.launch { blocks.refresh() }
         }
 
     /** After the game has loaded, which may be as a new player, and when the day changes. */
-    private suspend fun refreshBlock(model: GameModel, blocks: BlockModel) =
+    private suspend fun refreshBlock(model: GameModel, blocks: BlockModel, push: PushModel) =
         model.ui.map { (it.phase != Phase.Loading && it.phase != Phase.LoadFailed) to it.state?.date }
             .distinctUntilChanged()
-            .collectLatest { (loaded) -> if (loaded) blocks.refresh() }
+            .collectLatest { (loaded) ->
+                if (!loaded) return@collectLatest
+                blocks.refresh()
+                push.registerAgain()
+            }
+
+    /** Once: after the first finished deck, or after joining a block and closing its dialog. */
+    private suspend fun askAboutPush(model: GameModel, blocks: BlockModel, push: PushModel) =
+        combine(model.ui, blocks.ui) { game, block ->
+            block.step == null && (game.phase == Phase.Finished || enteredBlock)
+        }.distinctUntilChanged().collectLatest { now ->
+            if (!now || !push.shouldAsk) return@collectLatest
+            val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (granted) push.answer(true) else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+    private fun togglePush() {
+        lifecycleScope.launch {
+            if (push?.toggle() != false) return@launch
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+            )
+        }
+    }
 
     private suspend fun refreshAtMidnight(model: GameModel) =
         model.ui.map { it.countdown }.distinctUntilChanged().collectLatest { countdown ->

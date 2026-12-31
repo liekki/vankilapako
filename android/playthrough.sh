@@ -1,6 +1,7 @@
 #!/bin/bash
 # Plays the app in a running emulator against a local server and saves screenshots to
 # app/build/screenshots. Usage: ./playthrough.sh [escape|deckRunsOut|offline|tokenIsStored|cellBlock ...]
+# Installs with notifications allowed (-g), so that the question never covers the game.
 # Needs JAVA_HOME, ANDROID_HOME and Node 24 as `node`.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -8,7 +9,7 @@ ADB=("$ANDROID_HOME/platform-tools/adb" -e)
 APP=net.muhku.vankilapako
 [ $# -gt 0 ] || set -- tokenIsStored escape deckRunsOut cellBlock offline
 ./gradlew -q assembleDebug assembleDebugAndroidTest
-"${ADB[@]}" install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
+"${ADB[@]}" install -r -g app/build/outputs/apk/debug/app-debug.apk >/dev/null
 "${ADB[@]}" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >/dev/null
 mkdir -p app/build/screenshots
 server=""

@@ -67,16 +67,18 @@ import net.muhku.vankilapako.game.GameStatus
 import net.muhku.vankilapako.game.GameUi
 import net.muhku.vankilapako.game.Message
 import net.muhku.vankilapako.game.Phase
+import net.muhku.vankilapako.game.PushModel
+import net.muhku.vankilapako.game.PushUi
 import net.muhku.vankilapako.game.Suit
 import net.muhku.vankilapako.game.canReset
 
 /** The 3D scene with text and buttons on top. `scope` runs game actions, which must outlive the gesture. */
 @Composable
-fun GameScreen(model: GameModel?, blocks: BlockModel?, surface: SurfaceView, veil: () -> Float, scope: CoroutineScope) {
+fun GameScreen(model: GameModel?, blocks: BlockModel?, push: PushModel?, surface: SurfaceView, veil: () -> Float, scope: CoroutineScope, togglePush: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
         AndroidView({ surface }, Modifier.fillMaxSize().clearAndSetSemantics {})
         if (veil() > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil())))
-        if (model == null || blocks == null) {
+        if (model == null || blocks == null || push == null) {
             Column(Modifier.fillMaxSize().gamePadding(), horizontalAlignment = Alignment.CenterHorizontally) { Title() }
         } else {
             val ui by model.ui.collectAsState()
@@ -85,7 +87,7 @@ fun GameScreen(model: GameModel?, blocks: BlockModel?, surface: SurfaceView, vei
                 Modifier.fillMaxSize().gamePadding().padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Overlay(ui, model, blocks, scope)
+                Overlay(ui, model, blocks, push, scope, togglePush)
             }
             BlockDialog(blocks, scope)
             if (BuildConfig.DEBUG) {
@@ -123,7 +125,9 @@ private fun Modifier.swipes(model: GameModel, scope: CoroutineScope) = pointerIn
 }
 
 @Composable
-private fun ColumnScope.Overlay(ui: GameUi, model: GameModel, blocks: BlockModel, scope: CoroutineScope) {
+private fun ColumnScope.Overlay(
+    ui: GameUi, model: GameModel, blocks: BlockModel, push: PushModel, scope: CoroutineScope, togglePush: () -> Unit,
+) {
     val state = ui.state
     when {
         ui.phase == Phase.Loading || ui.phase == Phase.LoadFailed || state == null -> {
@@ -146,7 +150,8 @@ private fun ColumnScope.Overlay(ui: GameUi, model: GameModel, blocks: BlockModel
             Box(Modifier.alpha(0f).clearAndSetSemantics {}) { Status(state) }
             OpenBlockButton(blocks, true, scope)
             Spacer(Modifier.weight(1f))
-            Ending(state, ui.countdown)
+            val pushUi by push.ui.collectAsState()
+            Ending(state, ui.countdown) { if (pushUi.available) PushButton(pushUi, togglePush) }
         }
         else -> {
             Status(state)
@@ -251,7 +256,7 @@ private fun Offline(retry: () -> Unit) {
 }
 
 @Composable
-private fun Ending(state: GameState, countdown: Countdown?) {
+private fun Ending(state: GameState, countdown: Countdown?, below: @Composable () -> Unit) {
     Column(
         Modifier.padding(bottom = 24.dp).fillMaxWidth().testTag("ending").block(Colors.night).padding(20.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally,
@@ -272,7 +277,26 @@ private fun Ending(state: GameState, countdown: Countdown?) {
             }
             BasicText(stringResource(R.string.next_deck, countdown.text(now)), style = pixelStyle(25))
         }
+        below()
     }
+}
+
+@Composable
+private fun PushButton(ui: PushUi, toggle: () -> Unit) {
+    if (ui.offline) {
+        BasicText(
+            stringResource(R.string.offline),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            pixelStyle(20, Colors.caught),
+        )
+    }
+    BasicText(
+        stringResource(if (ui.on) R.string.notifications_on else R.string.notifications_off),
+        Modifier.testTag("push").alpha(if (ui.busy) 0.4f else 1f)
+            .clickable(!ui.busy, role = Role.Switch, onClick = toggle)
+            .block(Colors.steel).padding(horizontal = 14.dp, vertical = 12.dp),
+        pixelStyle(21),
+    )
 }
 
 @Composable

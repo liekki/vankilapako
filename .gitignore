@@ -13,3 +13,6 @@ android/.kotlin/
 android/local.properties
 android/**/build/
 .idea/
+
+# Its values are in android/app/build.gradle.kts.
+google-services.json

@@ -24,6 +24,12 @@ android {
         targetSdk = 37
         versionCode = alphaNumber ?: 1
         versionName = "1.0.0" + (alphaNumber?.let { "-alpha.$it" } ?: "")
+        // From google-services.json. They only identify the app, and every installed copy holds them.
+        // With an empty app ID, notifications are hidden.
+        buildConfigField("String", "FIREBASE_APP_ID", "\"1:233915900260:android:d12605d39f7753c4e8da71\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyAjVBKZ95GEcYRT0YqHz5UNWY4I60ytZWM\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"vankilapako\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"233915900260\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
@@ -69,6 +75,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.1")
     // Keep in step with the compiled materials: see README.md.
     implementation("com.google.android.filament:filament-android:1.82.0")
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     testImplementation("junit:junit:4.13.2")

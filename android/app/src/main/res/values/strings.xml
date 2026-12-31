@@ -14,6 +14,9 @@
     <string name="offline">Ei yhteyttä</string>
     <string name="retry">Yritä uudelleen</string>
     <string name="new_day">Uusi päivä, uusi pakka</string>
+    <string name="notifications">Ilmoitukset</string>
+    <string name="notifications_on">Ilmoitukset: päällä</string>
+    <string name="notifications_off">Ilmoitukset: pois</string>
     <string name="join_block">Liity selliosastoon</string>
     <string name="block_title">SELLIOSASTO %1$s</string>
     <string name="join_with_code">Liity koodilla</string>
