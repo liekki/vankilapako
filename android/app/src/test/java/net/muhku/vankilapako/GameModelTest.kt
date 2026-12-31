@@ -147,6 +147,16 @@ class GameModelTest {
         assertEquals("new-token", tokens.token)
     }
 
+    @Test fun `interrupted drag is never a guess`() = runTest {
+        startGame()
+        model.drag(0.9f)
+        model.cancelDrag()
+        assertEquals(0f, ui.dragOffset)
+        assertEquals(listOf("drag", "springBack"), stage.calls)
+        assertEquals(0, api.guesses.size)
+        assertEquals(Phase.Ready, ui.phase)
+    }
+
     @Test fun `short drag springs back`() = runTest {
         startGame()
         model.drag(0.2f)

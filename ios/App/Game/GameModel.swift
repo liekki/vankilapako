@@ -92,9 +92,15 @@ final class GameModel {
         if let color = SwipeRule.decide(offset: offset, velocity: velocity) {
             await choose(color)
         } else {
-            dragOffset = 0
-            stage.springBack()
+            cancelDrag()
         }
+    }
+
+    /// The drag ended without a choice, or something interrupted it.
+    func cancelDrag() {
+        guard phase == .ready else { return }
+        dragOffset = 0
+        stage.springBack()
     }
 
     func choose(_ color: CardColor) async {

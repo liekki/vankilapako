@@ -132,6 +132,25 @@ final class GameModelTests: XCTestCase {
         XCTAssertEqual(stage.calls, ["drag", "springBack"])
     }
 
+    func testInterruptedDragIsNeverAGuess() async throws {
+        try await startGame()
+        model.drag(0.9)
+        model.cancelDrag()
+        XCTAssertEqual(model.dragOffset, 0)
+        XCTAssertEqual(stage.calls, ["drag", "springBack"])
+        XCTAssertEqual(api.guesses, [])
+        XCTAssertEqual(model.phase, .ready)
+    }
+
+    func testCancellingAfterAGuessLeavesTheCardAlone() async throws {
+        try await startGame()
+        api.guessAnswers = [.success(try example("guess-escaped"))]
+        await model.release(offset: -0.9, velocity: 0)
+        stage.calls = []
+        model.cancelDrag()
+        XCTAssertEqual(stage.calls, [])
+    }
+
     func testResetStartsAsANewPlayer() async throws {
         api.todayAnswers = [.success(try example("today-out")), .success(try example("today-new"))]
         await model.load()

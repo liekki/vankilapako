@@ -95,7 +95,12 @@ class GameModel(
     suspend fun release(offset: Float, velocity: Float) {
         if (phase != Phase.Ready) return
         val color = SwipeRule.decide(offset, velocity)
-        if (color != null) return choose(color)
+        if (color != null) choose(color) else cancelDrag()
+    }
+
+    /** The drag ended without a choice, or something interrupted it. */
+    fun cancelDrag() {
+        if (phase != Phase.Ready) return
         mutableUi.update { it.copy(dragOffset = 0f) }
         stage.springBack()
     }

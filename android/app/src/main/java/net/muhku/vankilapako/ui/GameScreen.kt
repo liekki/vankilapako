@@ -118,11 +118,16 @@ private fun Modifier.swipes(model: GameModel, scope: CoroutineScope) = pointerIn
         } ?: return@awaitEachGesture
         fun follow(change: PointerInputChange) = model.drag(offset / size.width, (down.position.y - change.position.y) / size.width)
         follow(start)
-        drag(start.id) { change ->
+        val released = drag(start.id) { change ->
             velocity.addPointerInputChange(change)
             offset += change.positionChange().x
             change.consume()
             follow(change)
+        }
+        // The system can take over the touch, for example to go back. That must never count as a guess.
+        if (!released) {
+            model.cancelDrag()
+            return@awaitEachGesture
         }
         val speed = velocity.calculateVelocity().x / size.width
         scope.launch { model.release(offset / size.width, speed) }

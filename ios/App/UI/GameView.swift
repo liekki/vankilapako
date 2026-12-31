@@ -7,6 +7,8 @@ struct GameView: View {
     @State private var blocks: BlockModel
     @State private var veil = 0.0
     @State private var updates: EventSubscription?
+    /// Resets also when the system interrupts the drag, and then `onEnded` isn't called.
+    @GestureState private var dragging = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -81,6 +83,10 @@ struct GameView: View {
             Task { await model.refresh() }
             if blocks.known { Task { await blocks.refresh() } }
         }
+        .onChange(of: dragging) { _, dragging in
+            // In a task, so that a finished drag's release comes first. After a guess this does nothing.
+            if !dragging { Task { model.cancelDrag() } }
+        }
         .onChange(of: reduceMotion) { _, value in scene.reduceMotion = value }
     }
 
@@ -90,6 +96,7 @@ struct GameView: View {
 
     private func swipe(width: Double) -> some Gesture {
         DragGesture(minimumDistance: 8)
+            .updating($dragging) { _, dragging, _ in dragging = true }
             .onChanged { model.drag($0.translation.width / width, rise: -$0.translation.height / width) }
             .onEnded { value in
                 Task { await model.release(offset: value.translation.width / width, velocity: value.velocity.width / width) }

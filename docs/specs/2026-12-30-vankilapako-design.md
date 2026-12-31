@@ -183,7 +183,7 @@ The countdown uses `serverTime` to correct for a wrong phone clock.
   the same direction. Its underside stays blank until the answer arrives. The
   numbers are in `CardMotion`, the same in both apps.
 - The guess commits on release past 30% of screen width, or on a fast flick in
-  the same direction. Otherwise the card springs back.
+  the same direction. Otherwise the card springs back, also when the system interrupts the drag.
 - "Punainen" (left) and "Musta" (right) buttons do the same, for accessibility.
 - Results vibrate: light for correct, heavy for wrong.
 
