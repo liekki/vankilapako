@@ -20,7 +20,11 @@ struct GameOverlay: View {
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         #if DEBUG
-        .overlay(alignment: .topTrailing) { resetButton }
+        .overlay(alignment: .topTrailing) {
+            if ProcessInfo.processInfo.environment["PLAYTHROUGH_HIDE_RESET"] != "1" {
+                resetButton
+            }
+        }
         #endif
         .foregroundStyle(Color.paper)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
