@@ -261,7 +261,7 @@ test("stopping the server waits for news being sent", async () => {
   const google = createServer((req, res) => {
     req.resume();
     if (req.url !== "/token") {
-      sent++;
+      if (req.method === "POST") sent++; // Other programs on the computer may look at open ports.
       return void res.end("{}");
     }
     signingIn();
