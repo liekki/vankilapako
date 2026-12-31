@@ -1,15 +1,10 @@
 import { createPrivateKey, sign } from "node:crypto";
 import type { KeyObject } from "node:crypto";
+import { tryTwice } from "./sender.ts";
+import type { Notice, Sender, SendResult } from "./sender.ts";
 
 const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const TIMEOUT_MS = 10_000;
-
-export type SendResult = "sent" | "gone" | "failed";
-export type Notice = {
-  /** Shown by the app, which gets these as they are. */
-  data: Record<string, string>;
-  secondsToLive: number;
-};
 
 export type FcmOptions = {
   /** The service account's JSON, from the Firebase console. */
@@ -21,7 +16,7 @@ export type FcmOptions = {
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** Sends messages to Android phones through Firebase Cloud Messaging. */
-export class Fcm {
+export class Fcm implements Sender {
   readonly #email: string;
   readonly #key: KeyObject;
   readonly #tokenUrl: string;
@@ -49,17 +44,13 @@ export class Fcm {
     this.#retryAfterMs = retryAfterMs;
   }
 
-  /** Never throws. A temporary failure is tried once more. */
-  async send(address: string, notice: Notice): Promise<SendResult> {
-    for (let attempt = 0; ; attempt++) {
-      const outcome = await this.#attempt(address, notice);
-      if (outcome !== "retry") return outcome;
-      if (attempt === 1) return "failed";
-      await new Promise((resolve) => setTimeout(resolve, this.#retryAfterMs));
-    }
+  send(address: string, notice: Notice): Promise<SendResult> {
+    return tryTwice(() => this.#attempt(address, notice), this.#retryAfterMs);
   }
 
-  async #attempt(address: string, { data, secondsToLive }: Notice): Promise<SendResult | "retry"> {
+  async #attempt(address: string, { kind, title, text, quiet, secondsToLive }: Notice): Promise<SendResult | "retry"> {
+    // Shown by the app, which gets these as they are.
+    const data = { kind, title, text, quiet: String(quiet) };
     try {
       const token = await this.#accessToken();
       const res = await fetch(this.#sendUrl, {

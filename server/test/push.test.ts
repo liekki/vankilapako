@@ -7,12 +7,13 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Fcm } from "../src/fcm.ts";
-import type { Notice, SendResult } from "../src/fcm.ts";
 import { isQuietTime, isReminderTime, reminderFor } from "../src/reminders.ts";
 import type { Facts } from "../src/reminders.ts";
+import type { Notice, SendResult } from "../src/sender.ts";
 import { Store } from "../src/store.ts";
 import { BLACK, RED, repeat, startServer } from "./helpers.ts";
 
@@ -95,7 +96,7 @@ class FakeSender {
     return this.results.get(address) ?? "sent";
   }
   take() {
-    const titles = this.sent.map(({ address, notice }) => `${address}: ${notice.data.title}`).sort();
+    const titles = this.sent.map(({ address, notice }) => `${address}: ${notice.title}`).sort();
     this.sent = [];
     return titles;
   }
@@ -147,12 +148,12 @@ pushTest("reminds once a day, from 18:00", async (s, sender, clock) => {
   assert.deepEqual(sender.take(), [], "too early");
   clock.now = SIX;
   await s.remind();
-  assert.equal(sender.sent[0]!.notice.secondsToLive, 6 * 3600);
-  assert.deepEqual(sender.sent[0]!.notice.data, {
+  assert.deepEqual(sender.sent[0]!.notice, {
     kind: "reminder",
     title: "Vartija odottaa",
     text: "Päivän pakka on jakamatta. Uskallatko yrittää pakoa?",
-    quiet: "false",
+    quiet: false,
+    secondsToLive: 6 * 3600,
   });
   assert.deepEqual(sender.take(), ["Aino: Vartija odottaa", "Helmi: Vartija odottaa"]);
   await turnOn(s, aino, "Aino-2"); // Registering again doesn't bring another.
@@ -173,11 +174,12 @@ pushTest("tells the block about an escape, once", async (s, sender) => {
   await escape(s, vaino);
   const [first] = sender.sent;
   const { name } = (await s.call("GET", "/v1/block", { token: aino })).body.block;
-  assert.deepEqual(first!.notice.data, {
+  assert.deepEqual(first!.notice, {
     kind: "escape",
     title: "Hälytys! Vanki karussa!",
     text: `Väinö karkasi selliosastolta ${name}.`,
-    quiet: "false",
+    quiet: false,
+    secondsToLive: 12 * 3600,
   });
   assert.deepEqual(sender.take(), ["Aino: Hälytys! Vanki karussa!", "Helmi: Hälytys! Vanki karussa!"]);
   await s.guess(vaino, 10, "red");
@@ -196,7 +198,7 @@ pushTest("night news is silent, and reminders name the escaped", async (s, sende
   clock.now = new Date("2026-12-30T21:30:00Z");
   await escape(s, aino);
   assert.equal(sender.sent.length, 2, "those who have finished hear it too");
-  assert.ok(sender.sent.every(({ notice }) => notice.data.quiet === "true" && notice.secondsToLive === 1800));
+  assert.ok(sender.sent.every(({ notice }) => notice.quiet && notice.secondsToLive === 1800));
 });
 
 pushTest("turning off, moved and dead addresses", async (s, sender, clock) => {
@@ -228,7 +230,10 @@ pushTest("checks the address", async (s) => {
   assert.equal(await put({ platform: "android", token: "x".repeat(4096) }, token), 200);
   assert.equal(await put({ platform: "android", token: "x".repeat(4097) }, token), 400);
   assert.equal(await put({ platform: "android", token: "" }, token), 400);
-  assert.equal(await put({ platform: "ios", token: "x" }, token), 400);
+  assert.equal(await put({ platform: "ios", token: "0aF9" }, token), 200);
+  assert.equal(await put({ platform: "ios", token: "../x" }, token), 400);
+  assert.equal(await put({ platform: "ios", token: "" }, token), 400);
+  assert.equal(await put({ platform: "windows", token: "0a" }, token), 400);
   assert.equal(await put({ platform: "android", token: "x" }), 401);
 });
 
@@ -303,7 +308,7 @@ test("stopping the server waits for news being sent", async () => {
   });
   const exited = once(main, "exit");
   try {
-    await once(main.stdout!, "data"); // It is listening.
+    for await (const line of createInterface({ input: main.stdout! })) if (line.includes("listening")) break;
     const res = await fetch(`http://127.0.0.1:${port}/v1/guess`, {
       method: "POST",
       headers: { authorization: `Bearer ${aino}` },
@@ -353,14 +358,14 @@ test("talks to Google the way it expects", async () => {
     token_uri: `${url}/token`,
   });
   const fcm = new Fcm({ serviceAccount, url, retryAfterMs: 1 });
-  const notice = { data: { title: "Hei" }, secondsToLive: 60 };
+  const notice: Notice = { kind: "escape", title: "Hei", text: "Moi", quiet: true, secondsToLive: 60 };
   try {
     assert.deepEqual(await Promise.all([fcm.send("a", notice), fcm.send("b", notice)]), ["sent", "sent"]);
     assert.equal(signIns, 1);
     assert.equal(messages[0]!.url, "/v1/projects/vankilapako/messages:send");
     assert.equal(messages[0]!.authorization, "Bearer access-1");
     assert.deepEqual(messages[0]!.body, {
-      message: { token: "a", data: { title: "Hei" }, android: { priority: "HIGH", ttl: "60s" } },
+      message: { token: "a", data: { kind: "escape", title: "Hei", text: "Moi", quiet: "true" }, android: { priority: "HIGH", ttl: "60s" } },
     });
     answers.push([404, { error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }]);
     assert.equal(await fcm.send("a", notice), "gone");

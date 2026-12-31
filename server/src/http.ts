@@ -5,10 +5,13 @@ import type { Block, BlockError } from "./blocks.ts";
 import { buildPages } from "./pages.ts";
 import type { Contact } from "./pages.ts";
 import { RateLimiter } from "./rate-limit.ts";
+import type { Platform } from "./sender.ts";
 import type { GuessRequest, Store } from "./store.ts";
 
 const MAX_BODY_BYTES = 1024;
 const MAX_PUSH_BODY_BYTES = 8192;
+/** An iPhone's address becomes part of a URL. */
+const PUSH_ADDRESS: Record<Platform, RegExp> = { android: /^[\x21-\x7e]{1,4096}$/, ios: /^[0-9a-f]{1,4096}$/i };
 
 /** `after` runs once the answer has been sent. */
 type Reply = { status: number; body: unknown; after?: () => void };
@@ -71,10 +74,12 @@ export function createApp({ store, trustProxy = false, clock, onEscape, contact 
       case "PUT /v1/push":
         return asPlayer(req, async (playerId) => {
           const body = parseObject(await readBody(req, MAX_PUSH_BODY_BYTES));
-          if (body?.platform !== "android" || typeof body.token !== "string" || !/^[\x21-\x7e]{1,4096}$/.test(body.token)) {
+          const platform = body?.platform;
+          if (platform !== "android" && platform !== "ios") return failure(400, "invalid_request");
+          if (typeof body?.token !== "string" || !PUSH_ADDRESS[platform].test(body.token)) {
             return failure(400, "invalid_request");
           }
-          store.setPushAddress(playerId, body.platform, body.token);
+          store.setPushAddress(playerId, platform, body.token);
           return { status: 200, body: { on: true } };
         });
 

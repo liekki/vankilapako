@@ -1,8 +1,8 @@
 import type { AddressInfo } from "node:net";
 import { createApp } from "../src/http.ts";
 import { Push } from "../src/push.ts";
-import type { Sender } from "../src/push.ts";
 import type { Contact } from "../src/pages.ts";
+import type { Sender } from "../src/sender.ts";
 import { Store } from "../src/store.ts";
 import type { StoreOptions } from "../src/store.ts";
 
@@ -15,9 +15,9 @@ export function repeat(code: string, times: number): string[] {
   return Array<string>(times).fill(code);
 }
 
-type Options = Partial<StoreOptions> & { deck?: string[]; trustProxy?: boolean; clock?: () => number; sender?: Sender; contact?: Contact };
+type Options = Partial<StoreOptions> & { deck?: string[]; trustProxy?: boolean; clock?: () => number; sender?: Sender; apple?: Sender; contact?: Contact };
 
-export async function startServer({ deck, trustProxy, clock, sender, contact, ...options }: Options = {}) {
+export async function startServer({ deck, trustProxy, clock, sender, apple, contact, ...options }: Options = {}) {
   const store = new Store({
     path: ":memory:",
     now: () => NOW,
@@ -26,7 +26,7 @@ export async function startServer({ deck, trustProxy, clock, sender, contact, ..
   });
   // Rate limiting has its own tests, so other tests run on a clock that always refills.
   let ticks = 0;
-  const push = new Push(store, sender ?? { send: async () => "sent" }, options.now ?? (() => NOW));
+  const push = new Push(store, { android: sender ?? { send: async () => "sent" }, ios: apple }, options.now ?? (() => NOW));
   /** Settles when the escape news so far has been sent. */
   let news: Promise<void> = Promise.resolve();
   const onEscape = (playerId: number) => { news = push.announceEscape(playerId); };

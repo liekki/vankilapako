@@ -1,7 +1,9 @@
+import { Apns } from "./apns.ts";
 import { Fcm } from "./fcm.ts";
 import { createApp } from "./http.ts";
 import { Push } from "./push.ts";
 import { parseCard } from "./rules.ts";
+import type { Sender } from "./sender.ts";
 import { Store } from "./store.ts";
 
 const production = process.env.NODE_ENV === "production";
@@ -17,23 +19,40 @@ if (testDeck) {
 
 const store = new Store({ path, ...(testDeck && { dealDeck: () => testDeck }) });
 
-// Test-only: a stand-in for Google's server.
-const fcmUrl = process.env.FCM_URL;
-if (fcmUrl && production) throw new Error("FCM_URL must not be set in production");
-// Base64, because the JSON has quotes and line breaks.
-const encoded = process.env.FCM_SERVICE_ACCOUNT_BASE64;
-const serviceAccount = encoded && Buffer.from(encoded, "base64").toString("utf8");
-let push: Push | null = null;
-try {
-  if (serviceAccount) push = new Push(store, new Fcm({ serviceAccount, url: fcmUrl }));
-} catch (error) {
-  // The game must go on without notifications.
-  console.error("The Firebase key can't be used:", error instanceof Error ? error.message : "unknown error");
+const push = new Push(store, {
+  android: sender("Firebase", ["FCM_SERVICE_ACCOUNT_BASE64"], "FCM_URL", ([account], url) =>
+    new Fcm({ serviceAccount: fromBase64(account!), url })),
+  ios: sender("Apple", ["APNS_KEY_BASE64", "APNS_KEY_ID", "APNS_TEAM_ID"], "APNS_URL", ([key, keyId, teamId], url) =>
+    new Apns({ key: fromBase64(key!), keyId: keyId!, teamId: teamId!, url })),
+});
+
+/** Undefined without a working key: the game, and the other platform, must go on. */
+function sender(
+  service: string, settings: string[], urlSetting: string, create: (values: string[], url?: string) => Sender,
+): Sender | undefined {
+  // Test-only: a stand-in for the service, or Apple's own test service.
+  const url = process.env[urlSetting];
+  if (url && production) throw new Error(`${urlSetting} must not be set in production`);
+  const missing = settings.filter((name) => !process.env[name]);
+  if (missing.length > 0) {
+    console.log(`No notifications are sent through ${service}, because these are not set: ${missing.join(", ")}`);
+    return undefined;
+  }
+  try {
+    return create(settings.map((name) => process.env[name]!), url);
+  } catch (error) {
+    console.error(`The ${service} key can't be used:`, error instanceof Error ? error.message : "unknown error");
+    return undefined;
+  }
 }
-if (!serviceAccount) console.log("FCM_SERVICE_ACCOUNT_BASE64 is not set, so no notifications are sent");
+
+/** The keys are in base64, because they have quotes and line breaks. */
+function fromBase64(value: string): string {
+  return Buffer.from(value, "base64").toString("utf8");
+}
 
 const report = (error: unknown) => console.error("Sending notifications failed:", error);
-const reminders = setInterval(() => push?.remind().catch(report), 30_000);
+const reminders = setInterval(() => push.remind().catch(report), 30_000);
 
 const { CONTACT_NAME: name, CONTACT_EMAIL: email } = process.env;
 
@@ -41,7 +60,7 @@ const server = createApp({
   store,
   ...(name && email && { contact: { name, email } }),
   trustProxy: production,
-  onEscape: (playerId) => push?.announceEscape(playerId).catch(report),
+  onEscape: (playerId) => push.announceEscape(playerId).catch(report),
 });
 server.listen(port, () => {
   console.log(`Vankilapako server listening on port ${port}`);

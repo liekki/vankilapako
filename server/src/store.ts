@@ -7,6 +7,7 @@ import { reminderFor } from "./reminders.ts";
 import type { Message } from "./reminders.ts";
 import { applyGuess, GOAL, parseCard, shuffledDeck } from "./rules.ts";
 import type { Card, Color, Status } from "./rules.ts";
+import type { Platform } from "./sender.ts";
 
 export type GameState = {
   date: string;
@@ -29,12 +30,23 @@ export type GuessOutcome =
 
 type GameRow = { deck_id: number; position: number; streak: number; status: Status; cards: string };
 
+export type Recipient = { platform: Platform; address: string };
+export type Letter = Recipient & { message: Message };
+
 export type StoreOptions = {
   path: string;
   now?: () => Date;
   dealDeck?: () => string[];
   names?: Partial<Names>;
 };
+
+const PUSH_COLUMNS = `(
+    player_id INTEGER PRIMARY KEY REFERENCES players(id),
+    platform TEXT NOT NULL CHECK (platform IN ('android', 'ios')),
+    token TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    reminded_on TEXT
+  ) STRICT`;
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS players (
@@ -67,14 +79,13 @@ const SCHEMA = `
     PRIMARY KEY (player_id, date, card_index),
     FOREIGN KEY (player_id, date) REFERENCES games(player_id, date)
   ) STRICT;
-  CREATE TABLE IF NOT EXISTS push_addresses (
-    player_id INTEGER PRIMARY KEY REFERENCES players(id),
-    platform TEXT NOT NULL CHECK (platform IN ('android')),
-    token TEXT NOT NULL UNIQUE,
-    created_at TEXT NOT NULL,
-    reminded_on TEXT
-  ) STRICT;
+  CREATE TABLE IF NOT EXISTS push_addresses ${PUSH_COLUMNS};
 `;
+
+const recipient = (row: Record<string, unknown>): Recipient => ({
+  platform: row.platform as Platform,
+  address: String(row.token),
+});
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -88,6 +99,7 @@ export class Store {
     this.#db = new DatabaseSync(path);
     this.#db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
     this.#db.exec(SCHEMA + BLOCK_SCHEMA);
+    this.#allowIphones();
     this.#blocks = new Blocks(this.#db, names);
     this.#now = now;
     this.#dealDeck = dealDeck;
@@ -225,7 +237,7 @@ export class Store {
   }
 
   /** Turns notifications on. A token another player had, as before a reset, moves to this one. */
-  setPushAddress(playerId: number, platform: "android", token: string): void {
+  setPushAddress(playerId: number, platform: Platform, token: string): void {
     this.#transaction(() => {
       this.#db.prepare("DELETE FROM push_addresses WHERE token = ? AND player_id <> ?").run(token, playerId);
       this.#db
@@ -246,20 +258,20 @@ export class Store {
   }
 
   /**
-   * The reminders to send now. They are marked as sent at once: a crash can lose one but never repeat it.
+   * The reminders to send now to phones of these platforms. They are marked as sent at once: a crash can lose one but never repeat it.
    */
-  takeReminders(): { address: string; message: Message }[] {
+  takeReminders(platforms: Platform[]): Letter[] {
     return this.#transaction(() => {
       const now = this.#now();
       const date = helsinkiDate(now);
       const waiting = this.#db
         .prepare(
-          `SELECT a.player_id, a.token, a.created_at, g.status, g.position,
+          `SELECT a.player_id, a.platform, a.token, a.created_at, g.status, g.position,
              (SELECT MAX(date) FROM guesses WHERE player_id = a.player_id) AS last_played
            FROM push_addresses a LEFT JOIN games g ON g.player_id = a.player_id AND g.date = ?
-           WHERE a.reminded_on IS NOT ?`,
+           WHERE a.reminded_on IS NOT ? AND a.platform IN (SELECT value FROM json_each(?))`,
         )
-        .all(date, date);
+        .all(date, date, JSON.stringify(platforms));
       const mark = this.#db.prepare("UPDATE push_addresses SET reminded_on = ? WHERE player_id = ?");
       return waiting.flatMap((row) => {
         const playerId = Number(row.player_id);
@@ -274,13 +286,13 @@ export class Store {
         );
         if (!message) return [];
         mark.run(date, playerId);
-        return [{ address: String(row.token), message }];
+        return [{ ...recipient(row), message }];
       });
     });
   }
 
   /** Who should hear that this player escaped, or null outside a block. */
-  escapeAudience(playerId: number): { name: string; blockName: string; addresses: string[] } | null {
+  escapeAudience(playerId: number): { name: string; blockName: string; recipients: Recipient[] } | null {
     const member = this.#db
       .prepare(
         `SELECT m.name, m.block_id, b.name AS block_name
@@ -290,14 +302,14 @@ export class Store {
     if (!member) return null;
     const others = this.#db
       .prepare(
-        `SELECT a.token FROM push_addresses a JOIN block_members m ON m.player_id = a.player_id
+        `SELECT a.platform, a.token FROM push_addresses a JOIN block_members m ON m.player_id = a.player_id
          WHERE m.block_id = ? AND a.player_id <> ?`,
       )
       .all(member.block_id!, playerId);
     return {
       name: String(member.name),
       blockName: String(member.block_name),
-      addresses: others.map((row) => String(row.token)),
+      recipients: others.map(recipient),
     };
   }
 
@@ -316,6 +328,21 @@ export class Store {
       this.#db.prepare(`DELETE FROM ${table} WHERE player_id = ?`).run(playerId);
     }
     this.#db.prepare("DELETE FROM players WHERE id = ?").run(playerId);
+  }
+
+  /** Rebuilds a table from before iPhones, because SQLite can't change its rule for platforms. */
+  #allowIphones(): void {
+    this.#transaction(() => {
+      const table = this.#db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'push_addresses'").get();
+      if (String(table!.sql).includes("'ios'")) return;
+      this.#db.exec(`
+        CREATE TABLE new_push_addresses ${PUSH_COLUMNS};
+        INSERT INTO new_push_addresses (player_id, platform, token, created_at, reminded_on)
+          SELECT player_id, platform, token, created_at, reminded_on FROM push_addresses;
+        DROP TABLE push_addresses;
+        ALTER TABLE new_push_addresses RENAME TO push_addresses;
+      `);
+    });
   }
 
   /** The player's game for the date, dealt on first use. */

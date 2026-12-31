@@ -1,38 +1,38 @@
 import { nextMidnight } from "./day.ts";
-import type { Notice, SendResult } from "./fcm.ts";
 import { escapeNews, isQuietTime, isReminderTime } from "./reminders.ts";
-import type { Message } from "./reminders.ts";
-import type { Store } from "./store.ts";
+import { PLATFORMS } from "./sender.ts";
+import type { Notice, Platform, Sender } from "./sender.ts";
+import type { Letter, Store } from "./store.ts";
 
 const AT_ONCE = 10;
 
-export type Sender = { send(address: string, notice: Notice): Promise<SendResult> };
-type Kind = "reminder" | "escape";
+/** A platform without a sender gets nothing. */
+export type Senders = Partial<Record<Platform, Sender>>;
 
 /** Decides who gets a notification and sends it. */
 export class Push {
   readonly #store: Store;
-  readonly #sender: Sender;
+  readonly #senders: Senders;
   readonly #now: () => Date;
   readonly #sending = new Set<Promise<void>>();
 
-  constructor(store: Store, sender: Sender, now: () => Date = () => new Date()) {
+  constructor(store: Store, senders: Senders, now: () => Date = () => new Date()) {
     this.#store = store;
-    this.#sender = sender;
+    this.#senders = senders;
     this.#now = now;
   }
 
   /** Sends the 18:00 reminders that haven't been sent today. Call it often. */
   async remind(): Promise<void> {
     if (!isReminderTime(this.#now())) return;
-    await this.#sendAll("reminder", this.#store.takeReminders());
+    await this.#sendAll("reminder", this.#store.takeReminders(PLATFORMS.filter((platform) => this.#senders[platform])));
   }
 
   async announceEscape(playerId: number): Promise<void> {
     const news = this.#store.escapeAudience(playerId);
     if (!news) return;
     const message = escapeNews(news.name, news.blockName);
-    await this.#sendAll("escape", news.addresses.map((address) => ({ address, message })));
+    await this.#sendAll("escape", news.recipients.map((recipient) => ({ ...recipient, message })));
   }
 
   /** Resolves when everything being sent has been sent or given up on. */
@@ -40,21 +40,21 @@ export class Push {
     await Promise.allSettled(this.#sending);
   }
 
-  #sendAll(kind: Kind, letters: { address: string; message: Message }[]): Promise<void> {
+  #sendAll(kind: Notice["kind"], letters: Letter[]): Promise<void> {
     const sending = this.#deliver(kind, letters).finally(() => this.#sending.delete(sending));
     this.#sending.add(sending);
     return sending;
   }
 
-  async #deliver(kind: Kind, letters: { address: string; message: Message }[]): Promise<void> {
+  async #deliver(kind: Notice["kind"], letters: Letter[]): Promise<void> {
     const now = this.#now();
     const secondsToLive = Math.max(1, Math.floor((nextMidnight(now).getTime() - now.getTime()) / 1000));
-    const quiet = String(isQuietTime(now));
+    const quiet = isQuietTime(now);
     const waiting = [...letters];
     const work = async () => {
       for (let letter = waiting.shift(); letter; letter = waiting.shift()) {
-        const data = { kind, ...letter.message, quiet };
-        const result = await this.#sender.send(letter.address, { data, secondsToLive });
+        const notice = { kind, ...letter.message, quiet, secondsToLive };
+        const result = await this.#senders[letter.platform]?.send(letter.address, notice);
         if (result === "gone") this.#store.dropPushAddress(letter.address);
       }
     };
