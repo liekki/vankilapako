@@ -1,5 +1,5 @@
 # Tests and builds the Android app and publishes it as a GitHub prerelease whenever the app changes on main.
-# The same version for Google Play is kept with the run as the artifact `google-play`, to upload by hand.
+# The same version goes to Google Play's internal testing, once that is set up as described in store/README.md.
 # ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD hold the signing key described in android/README.md.
 name: Android alpha
 
@@ -95,3 +95,37 @@ jobs:
           fi
           gh release create "v$VERSION" "$RUNNER_TEMP/vankilapako-$VERSION.apk" \
             --prerelease --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+  # Separate, so that a problem at Google Play doesn't stop the prerelease.
+  google-play:
+    needs: release
+    if: vars.PLAY_SERVICE_ACCOUNT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: google-play
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # Proves to Google which repository and branch this is
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: google-play
+          path: bundle
+      - uses: google-github-actions/auth@v3
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.PLAY_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Upload to internal testing
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: node store/play.mjs upload bundle/*.aab

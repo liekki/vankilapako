@@ -1,0 +1,48 @@
+# Releases a version from Google Play's internal testing to closed testing or production. Started by hand.
+# The setup is described in store/README.md.
+name: Google Play release
+
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: Where to release
+        type: choice
+        options: [closed testing, production]
+        default: closed testing
+      version:
+        description: Version code (empty for the newest in internal testing)
+        required: false
+
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # Proves to Google which repository and branch this is
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: google-github-actions/auth@v3
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.PLAY_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Release
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+          TRACK: ${{ inputs.track == 'production' && 'production' || 'alpha' }} # "alpha" is Google's name for closed testing
+          VERSION: ${{ inputs.version }}
+        run: node store/play.mjs promote "$TRACK" "$VERSION"

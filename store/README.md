@@ -11,13 +11,43 @@ Provide a copy of your app signing key**. The same key signs the uploads. Its SH
 
 ## Every release
 
-1. Push to `main`. When the **Android alpha** workflow is done, download the artifact `google-play` from its run and
-   unzip it. Its version code is higher every time, as Play requires.
-2. In the Play Console, open the track (**Internal testing**, **Closed testing** or **Production**), create a release
-   and upload the `.aab`.
+1. Push to `main`. The **Android alpha** workflow releases the new version to internal testing.
+2. To take it further, run the **Google Play release** workflow from the Actions tab and choose closed testing or
+   production. It takes the newest version in internal testing, unless you give a version code.
+
+While Google is reviewing earlier changes, both stop with an error instead of restarting the review. Run them again
+when it is over. Until the app has been published once, Google may only take drafts: the run then says so, and the
+release is rolled out in the Play Console. Closed testing means the track the Play Console made, not one you added.
+
+To upload by hand instead, take the artifact `google-play` from an Android alpha run.
 
 New personal developer accounts need a closed test with at least 12 testers, opted in for 14 days in a row, before
 they can apply for production.
+
+## Automatic publishing, set up once
+
+GitHub signs in to Google without a stored key: Google trusts this repository's `main` branch to act as a service
+account that can only release this app.
+
+1. Open https://shell.cloud.google.com as the owner of the Google Cloud project `vankilapako` (the Firebase one) and run:
+
+       P=vankilapako; N=233915900260; SA=google-play@$P.iam.gserviceaccount.com
+       gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com --project=$P
+       gcloud iam service-accounts create google-play --display-name="Google Play releases" --project=$P
+       gcloud iam workload-identity-pools create github --location=global --project=$P
+       gcloud iam workload-identity-pools providers create-oidc vankilapako --location=global --project=$P \
+         --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com \
+         --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+         --attribute-condition="assertion.repository_id == '1518732907' && assertion.ref == 'refs/heads/main'"
+       gcloud iam service-accounts add-iam-policy-binding $SA --project=$P --role=roles/iam.workloadIdentityUser \
+         --member="principalSet://iam.googleapis.com/projects/$N/locations/global/workloadIdentityPools/github/attribute.repository_id/1518732907"
+
+2. In the Play Console, under **Users and permissions**, invite `google-play@vankilapako.iam.gserviceaccount.com`. Give it
+   permissions for Vankilapako only: view app information, release to testing tracks, and release to production.
+3. In this repository, set the variables that turn publishing on:
+
+       gh variable set PLAY_IDENTITY_PROVIDER --body projects/233915900260/locations/global/workloadIdentityPools/github/providers/vankilapako
+       gh variable set PLAY_SERVICE_ACCOUNT --body google-play@vankilapako.iam.gserviceaccount.com
 
 ## Store listing (Finnish, fi-FI)
 

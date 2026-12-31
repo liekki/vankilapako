@@ -30,6 +30,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: node --test store/play.test.mjs
+        working-directory: .
 
   android:
     runs-on: ubuntu-latest
