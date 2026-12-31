@@ -6,7 +6,7 @@ Needs Xcode 16 or newer and XcodeGen (`brew install xcodegen`). The Xcode projec
     open Vankilapako.xcodeproj
 
 - **Unit tests:** the `Vankilapako` scheme.
-- **Playthrough:** `./playthrough.sh` plays the app in the simulator against a local server on port 5055
+- **Playthrough:** `./playthrough.sh` plays the app in the simulator against a local server
   and saves screenshots to `build/screenshots`. Needs Node 24.
 
 To run on a phone, choose your team under Signing & Capabilities, or set `DEVELOPMENT_TEAM` in

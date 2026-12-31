@@ -50,6 +50,12 @@ final class GameScene: Stage {
     private var mood = Mood.neutral
     private var deckCount = 0
     private var nextBlink: Float = 2
+    #if DEBUG
+    private let animationSpeed = ProcessInfo.processInfo.environment["PLAYTHROUGH_SPEED"].flatMap(Float.init) ?? 1
+    private let skipIntroOnStart = ProcessInfo.processInfo.environment["PLAYTHROUGH_SKIP_INTRO"] == "1"
+    private let holdIntroOnStart = ProcessInfo.processInfo.environment["PLAYTHROUGH_HOLD_INTRO"] == "1"
+    private let holdDuration = ProcessInfo.processInfo.environment["PLAYTHROUGH_HOLD"].flatMap(Float.init)
+    #endif
 
     private enum Light {
         static let lamp: Float = 42_000, glow: Float = 22_000, fill: Float = 26_000, daylight: Float = 90_000
@@ -164,7 +170,11 @@ final class GameScene: Stage {
     // MARK: - Every frame
 
     func tick(_ delta: Float) {
+        #if DEBUG
+        let delta = min(delta, 0.1) * animationSpeed
+        #else
         let delta = min(delta, 0.1)
+        #endif
         time += delta
         animator.tick(delta)
         excitement.tick(delta)
@@ -235,7 +245,18 @@ final class GameScene: Stage {
     }
 
     func playIntro() async {
-        await animator.wait("introPause", reduceMotion ? 0.6 : 1.3)
+        #if DEBUG
+        if skipIntroOnStart {
+            moveCamera("play")
+            creep = excitement.creep
+            aimCamera()
+            return
+        }
+        let pause: Float = (holdIntroOnStart ? 30 : (reduceMotion ? 0.6 : 1.3)) * animationSpeed
+        #else
+        let pause: Float = reduceMotion ? 0.6 : 1.3
+        #endif
+        await animator.wait("introPause", pause)
         await glideCamera("play", 1.6)
         setExcitement(excitement.level, over: 0.8)
     }
@@ -284,7 +305,12 @@ final class GameScene: Stage {
             excitement.collapse()
             setExcitement(0, over: 0.25)
         }
-        await animator.wait("hold", 0.65)
+        #if DEBUG
+        let hold = holdDuration.map { $0 * animationSpeed } ?? 0.65
+        #else
+        let hold: Float = 0.65
+        #endif
+        await animator.wait("hold", hold)
         let from = card.root.transform
         var target = Transform(rotation: Self.faceUp, translation: SIMD3(layout.discard))
         target.translation.y += Float(state.nextIndex) * layout.card.thickness

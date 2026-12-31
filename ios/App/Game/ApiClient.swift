@@ -8,7 +8,7 @@ protocol Api {
 
 struct ApiClient: Api, BlockApi {
     #if DEBUG
-    static let baseURL = URL(string: "http://localhost:5055")!
+    static let baseURL = URL(string: ProcessInfo.processInfo.environment["API_URL"] ?? "http://localhost:5055")!
     #else
     static let baseURL = URL(string: "https://vankilapako.muhku.net")!
     #endif

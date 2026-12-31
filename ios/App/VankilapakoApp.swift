@@ -1,5 +1,8 @@
 import CoreText
 import SwiftUI
+#if DEBUG
+import UIKit
+#endif
 
 @main
 struct VankilapakoApp: App {
@@ -7,6 +10,11 @@ struct VankilapakoApp: App {
         if let font = Bundle.main.url(forResource: "Jersey10", withExtension: "ttf") {
             CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil)
         }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PLAYTHROUGH_SPEED"] != nil {
+            UIView.setAnimationsEnabled(false)
+        }
+        #endif
     }
 
     var body: some Scene {
