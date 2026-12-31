@@ -106,6 +106,25 @@ export class Store {
     return row ? Number(row.id) : null;
   }
 
+  /** Erases everything about the player. */
+  deletePlayer(playerId: number): void {
+    this.#transaction(() => this.#erase(playerId));
+  }
+
+  /** Erases the player with this name in the block with this code. False when there is none. */
+  deleteMember(code: string, name: string): boolean {
+    return this.#transaction(() => {
+      const row = this.#db
+        .prepare(
+          `SELECT m.player_id FROM block_members m JOIN blocks b ON b.id = m.block_id
+           WHERE b.code = ? AND m.name = ?`,
+        )
+        .get(code, name);
+      if (row) this.#erase(Number(row.player_id));
+      return row !== undefined;
+    });
+  }
+
   today(playerId: number): GameState {
     return this.#transaction(() => {
       const now = this.#now();
@@ -288,6 +307,15 @@ export class Store {
 
   close(): void {
     this.#db.close();
+  }
+
+  /** Decks stay, as cell mates may share them and they say nothing about who played. */
+  #erase(playerId: number): void {
+    this.#blocks.leave(playerId);
+    for (const table of ["push_addresses", "guesses", "games"]) {
+      this.#db.prepare(`DELETE FROM ${table} WHERE player_id = ?`).run(playerId);
+    }
+    this.#db.prepare("DELETE FROM players WHERE id = ?").run(playerId);
   }
 
   /** The player's game for the date, dealt on first use. */

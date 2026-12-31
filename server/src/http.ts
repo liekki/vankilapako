@@ -2,6 +2,8 @@ import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import { parseCode, parseName } from "./blocks.ts";
 import type { Block, BlockError } from "./blocks.ts";
+import { buildPages } from "./pages.ts";
+import type { Contact } from "./pages.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import type { GuessRequest, Store } from "./store.ts";
 
@@ -19,9 +21,12 @@ export type AppOptions = {
   clock?: () => number;
   /** Called after answering the guess that let the player escape. */
   onEscape?: (playerId: number) => void;
+  /** Shown on the privacy pages, which are missing without it. */
+  contact?: Contact;
 };
 
-export function createApp({ store, trustProxy = false, clock, onEscape }: AppOptions): Server {
+export function createApp({ store, trustProxy = false, clock, onEscape, contact }: AppOptions): Server {
+  const pages = buildPages(contact);
   const newPlayers = new RateLimiter(60, 60 / 3600, clock);
   const requests = new RateLimiter(20, 5, clock);
   // New players are free to create, so guessing join codes is limited by address.
@@ -37,6 +42,12 @@ export function createApp({ store, trustProxy = false, clock, onEscape }: AppOpt
       case "POST /v1/players":
         if (!newPlayers.allow(clientAddress(req, trustProxy))) return failure(429, "rate_limited");
         return { status: 201, body: { token: store.createPlayer() } };
+
+      case "DELETE /v1/player":
+        return asPlayer(req, (playerId) => {
+          store.deletePlayer(playerId);
+          return { status: 200, body: { deleted: true } };
+        });
 
       case "GET /v1/today":
         return asPlayer(req, (playerId) => ({ status: 200, body: store.today(playerId) }));
@@ -124,6 +135,15 @@ export function createApp({ store, trustProxy = false, clock, onEscape }: AppOpt
   }
 
   return createServer(async (req, res) => {
+    const page = pages.get((req.url ?? "/").split("?")[0]!);
+    if (page !== undefined && (req.method === "GET" || req.method === "HEAD")) {
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+      });
+      res.end(page);
+      return;
+    }
     let reply: Reply;
     try {
       reply = await route(req);

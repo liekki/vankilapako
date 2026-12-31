@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import { createApp } from "../src/http.ts";
 import { Push } from "../src/push.ts";
 import type { Sender } from "../src/push.ts";
+import type { Contact } from "../src/pages.ts";
 import { Store } from "../src/store.ts";
 import type { StoreOptions } from "../src/store.ts";
 
@@ -14,9 +15,9 @@ export function repeat(code: string, times: number): string[] {
   return Array<string>(times).fill(code);
 }
 
-type Options = Partial<StoreOptions> & { deck?: string[]; trustProxy?: boolean; clock?: () => number; sender?: Sender };
+type Options = Partial<StoreOptions> & { deck?: string[]; trustProxy?: boolean; clock?: () => number; sender?: Sender; contact?: Contact };
 
-export async function startServer({ deck, trustProxy, clock, sender, ...options }: Options = {}) {
+export async function startServer({ deck, trustProxy, clock, sender, contact, ...options }: Options = {}) {
   const store = new Store({
     path: ":memory:",
     now: () => NOW,
@@ -29,7 +30,7 @@ export async function startServer({ deck, trustProxy, clock, sender, ...options 
   /** Settles when the escape news so far has been sent. */
   let news: Promise<void> = Promise.resolve();
   const onEscape = (playerId: number) => { news = push.announceEscape(playerId); };
-  const app = createApp({ store, trustProxy, onEscape, clock: clock ?? (() => (ticks += 3_600_000)) });
+  const app = createApp({ store, trustProxy, onEscape, ...(contact && { contact }), clock: clock ?? (() => (ticks += 3_600_000)) });
   await new Promise<void>((resolve) => app.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 
@@ -49,6 +50,7 @@ export async function startServer({ deck, trustProxy, clock, sender, ...options 
   }
 
   return {
+    base,
     call,
     remind: () => push.remind(),
     newsSent: async () => {

@@ -28,6 +28,17 @@ folder with the downloaded key:
 
 `FCM_URL` points to a stand-in for Google's server in tests, and is refused in production.
 
+## Privacy pages and deletion
+
+`/tietosuoja` and `/privacy` hold the privacy policy, and `/poista-tiedot` and `/delete-data` tell how to have data
+deleted. Google Play links to them. They show a contact from the settings, and are missing (404) without it:
+
+    ssh -p <port> dokku@<host> config:set vankilapako CONTACT_NAME="'<name>'" CONTACT_EMAIL=<email>
+
+Players delete themselves in the Android app (`DELETE /v1/player`). For a request by email, on the server:
+
+    dokku enter vankilapako web node src/delete-player.ts <join code> <name>
+
 ## Deploying
 
 The server runs as the Dokku app `vankilapako` at https://vankilapako.muhku.net.

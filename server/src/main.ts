@@ -35,12 +35,18 @@ if (!serviceAccount) console.log("FCM_SERVICE_ACCOUNT_BASE64 is not set, so no n
 const report = (error: unknown) => console.error("Sending notifications failed:", error);
 const reminders = setInterval(() => push?.remind().catch(report), 30_000);
 
+const { CONTACT_NAME: name, CONTACT_EMAIL: email } = process.env;
+
 const server = createApp({
   store,
+  ...(name && email && { contact: { name, email } }),
   trustProxy: production,
   onEscape: (playerId) => push?.announceEscape(playerId).catch(report),
 });
-server.listen(port, () => console.log(`Vankilapako server listening on port ${port}`));
+server.listen(port, () => {
+  console.log(`Vankilapako server listening on port ${port}`);
+  if (!name || !email) console.log("CONTACT_NAME or CONTACT_EMAIL is not set, so there are no privacy pages");
+});
 
 /** Less than the 30 seconds Dokku gives a stopping app. */
 const MAX_STOP_MS = 25_000;
