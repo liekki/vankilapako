@@ -142,10 +142,10 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
                 push.registerAgain()
             }
 
-    /** Once: after the first finished deck, or after joining a block and closing its dialog. */
+    /** Once, and only in a block, as only cell mates bring notifications: after joining, or when a deck ends. */
     private suspend fun askAboutPush(model: GameModel, blocks: BlockModel, push: PushModel) =
         combine(model.ui, blocks.ui) { game, block ->
-            block.step == null && (game.phase == Phase.Finished || enteredBlock)
+            block.step == null && block.block != null && (game.phase == Phase.Finished || enteredBlock)
         }.distinctUntilChanged().collectLatest { now ->
             if (!now || !push.shouldAsk) return@collectLatest
             val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

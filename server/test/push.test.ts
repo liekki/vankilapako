@@ -17,25 +17,20 @@ const HOUR = 3_600_000;
 /** 18:00 in Helsinki, in winter. */
 const SIX = new Date("2026-12-30T16:00:00Z");
 
+const mate = (name: string, status: Facts["status"], bestStreak: number) => ({ name, status, bestStreak });
 const facts = (changes: Partial<Facts> = {}): Facts => ({
   status: "not_started",
-  bestStreak: 0,
   lastPlayed: "2026-12-29",
   notificationsSince: new Date("2026-12-01T10:00:00Z"),
-  mates: [],
+  mates: [mate("Eetu", "playing", 1)],
   ...changes,
 });
-const mate = (name: string, status: Facts["status"], bestStreak: number) => ({ name, status, bestStreak });
 const title = (changes: Partial<Facts>, now = SIX) => reminderFor(facts(changes), now)?.title ?? null;
 
 test("each reminder has its agreed wording", () => {
   assert.deepEqual(reminderFor(facts(), SIX), {
     title: "Vartija odottaa",
     text: "Päivän pakka on jakamatta. Uskallatko yrittää pakoa?",
-  });
-  assert.deepEqual(reminderFor(facts({ status: "playing" }), SIX), {
-    title: "Vartija odottaa yhä",
-    text: "Pakkasi on kesken. Vieläkö uskallat jatkaa?",
   });
   assert.deepEqual(reminderFor(facts({ mates: [mate("Aino", "out", 7)] }), SIX), {
     title: "Aino johtaa",
@@ -49,11 +44,16 @@ test("each reminder has its agreed wording", () => {
 
 test("the first message that applies is used", () => {
   const mates = [mate("Eetu", "playing", 5), mate("Aino", "escaped", 10), mate("Helmi", "escaped", 10)];
-  assert.equal(title({ status: "playing", mates }), "Aino on jo vapaa");
+  assert.equal(title({ mates }), "Aino on jo vapaa");
   assert.equal(title({ mates: [mate("Eetu", "out", 5), mate("Aino", "out", 5)] }), "Eetu johtaa");
   assert.equal(title({ mates: [mate("Eetu", "out", 2)] }), "Vartija odottaa");
-  assert.equal(title({ status: "playing", bestStreak: 5, mates: [mate("Eetu", "out", 5)] }), "Vartija odottaa yhä");
-  assert.equal(title({ status: "playing", bestStreak: 4, mates: [mate("Eetu", "out", 5)] }), "Eetu johtaa");
+});
+
+test("no reminder unless a cell mate has tried and the player hasn't", () => {
+  assert.equal(title({ mates: [] }), null);
+  assert.equal(title({ mates: [mate("Eetu", "not_started", 0)] }), null);
+  assert.equal(title({ mates: [mate("Eetu", "not_started", 0), mate("Aino", "playing", 0)] }), "Vartija odottaa");
+  assert.equal(title({ status: "playing", mates: [mate("Aino", "escaped", 10)] }), null);
 });
 
 test("no reminder for finished or idle players, or right after turning them on", () => {
@@ -127,12 +127,12 @@ async function escape(s: Server, token: string, date?: string) {
 }
 
 pushTest("reminds once a day, from 18:00", async (s, sender, clock) => {
-  const [aino, vaino] = [await s.newPlayer(), await s.newPlayer()];
-  await turnOn(s, aino, "aino");
-  await turnOn(s, vaino, "vaino");
+  const [aino, vaino] = await block(s, "Aino", "Väinö", "Helmi");
+  const loner = await s.newPlayer();
+  await turnOn(s, loner, "loner");
   await s.guess(vaino, 0, "red");
   await s.remind();
-  assert.deepEqual(sender.take(), []);
+  assert.deepEqual(sender.take(), [], "too early");
   clock.now = SIX;
   await s.remind();
   assert.equal(sender.sent[0]!.notice.secondsToLive, 6 * 3600);
@@ -142,13 +142,16 @@ pushTest("reminds once a day, from 18:00", async (s, sender, clock) => {
     text: "Päivän pakka on jakamatta. Uskallatko yrittää pakoa?",
     quiet: "false",
   });
-  assert.deepEqual(sender.take(), ["aino: Vartija odottaa", "vaino: Vartija odottaa yhä"]);
-  await turnOn(s, aino, "aino-2"); // Registering again doesn't bring another.
+  assert.deepEqual(sender.take(), ["Aino: Vartija odottaa", "Helmi: Vartija odottaa"]);
+  await turnOn(s, aino, "Aino-2"); // Registering again doesn't bring another.
   await s.remind();
   assert.deepEqual(sender.take(), []);
   clock.now = new Date(SIX.getTime() + 24 * HOUR);
   await s.remind();
-  assert.deepEqual(sender.take(), ["aino-2: Vartija odottaa", "vaino: Vartija odottaa"]);
+  assert.deepEqual(sender.take(), [], "nobody has tried yet");
+  await s.guess(aino, 0, "red", "2026-12-31");
+  await s.remind();
+  assert.deepEqual(sender.take(), ["Helmi: Vartija odottaa", "Vaino: Vartija odottaa"]);
 });
 
 pushTest("tells the block about an escape, once", async (s, sender) => {
@@ -185,28 +188,26 @@ pushTest("night news is silent, and reminders name the escaped", async (s, sende
 });
 
 pushTest("turning off, moved and dead addresses", async (s, sender, clock) => {
-  const [aino, vaino] = [await s.newPlayer(), await s.newPlayer()];
+  const [aino, vaino, helmi] = await block(s, "Aino", "Väinö", "Helmi");
+  const day = async (n: number, date: string) => {
+    clock.now = new Date(SIX.getTime() + n * 24 * HOUR);
+    await s.guess(helmi, 0, "red", date);
+    await s.remind();
+    return sender.take();
+  };
   assert.deepEqual((await turnOn(s, aino, "phone")).body, { on: true });
   await turnOn(s, vaino, "phone"); // The same phone, now with another player.
-  clock.now = SIX;
-  await s.remind();
-  assert.deepEqual(sender.take(), ["phone: Vartija odottaa"]);
+  assert.deepEqual(await day(0, "2026-12-30"), ["phone: Vartija odottaa"]);
   sender.results.set("phone", "gone");
-  clock.now = new Date(SIX.getTime() + 24 * HOUR);
-  await s.remind();
-  assert.equal(sender.take().length, 1);
-  clock.now = new Date(SIX.getTime() + 48 * HOUR);
-  await s.remind();
-  assert.deepEqual(sender.take(), []);
+  assert.equal((await day(1, "2026-12-31")).length, 1);
+  assert.deepEqual(await day(2, "2027-01-01"), []);
 
   await turnOn(s, aino, "tablet");
   for (let i = 0; i < 2; i++) {
     const off = await s.call("DELETE", "/v1/push", { token: aino });
     assert.deepEqual([off.status, off.body], [200, { on: false }]);
   }
-  clock.now = new Date(SIX.getTime() + 72 * HOUR);
-  await s.remind();
-  assert.deepEqual(sender.take(), []);
+  assert.deepEqual(await day(3, "2027-01-02"), []);
 });
 
 pushTest("checks the address", async (s) => {
@@ -226,7 +227,8 @@ test("a restart doesn't repeat reminders", async () => {
   const options = { path: join(directory, "game.db"), sender, now: () => clock.now };
   try {
     const first = await startServer(options);
-    await turnOn(first, await first.newPlayer(), "phone");
+    const [, vaino] = await block(first, "Aino", "Väinö");
+    await first.guess(vaino, 0, "red");
     clock.now = SIX;
     await first.remind();
     await first.stop();

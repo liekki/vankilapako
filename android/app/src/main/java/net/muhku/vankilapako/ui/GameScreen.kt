@@ -156,7 +156,8 @@ private fun ColumnScope.Overlay(
             OpenBlockButton(blocks, true, scope)
             Spacer(Modifier.weight(1f))
             val pushUi by push.ui.collectAsState()
-            Ending(state, ui.countdown) { if (pushUi.available) PushButton(pushUi, togglePush) }
+            val inBlock = blocks.ui.collectAsState().value.block != null
+            Ending(state, ui.countdown) { if (pushUi.available && inBlock) PushButton(pushUi, togglePush) }
         }
         else -> {
             Status(state)

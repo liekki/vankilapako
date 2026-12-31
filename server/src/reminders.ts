@@ -6,7 +6,6 @@ export type Message = { title: string; text: string };
 /** What decides a player's 18:00 reminder. */
 export type Facts = {
   status: MemberStatus;
-  bestStreak: number;
   /** The date of the last guess ever, or null. */
   lastPlayed: string | null;
   notificationsSince: Date;
@@ -33,9 +32,9 @@ export function isQuietTime(now: Date): boolean {
 
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
-/** The reminder a player should get now, or null for none. */
+/** Only for those who haven't tried today when a cell mate has. Null for no reminder. */
 export function reminderFor(facts: Facts, now: Date): Message | null {
-  if (facts.status === "escaped" || facts.status === "out") return null;
+  if (facts.status !== "not_started" || facts.mates.every((mate) => mate.status === "not_started")) return null;
   const today = helsinkiDate(now);
   const since = helsinkiDate(facts.notificationsSince);
   // Someone who turned notifications on this evening has just had the game open.
@@ -46,13 +45,11 @@ export function reminderFor(facts: Facts, now: Date): Message | null {
   const escaped = facts.mates.find((mate) => mate.status === "escaped");
   if (escaped) return { title: `${escaped.name} on jo vapaa`, text: "Karkaatko sinäkin tänään?" };
   const best = Math.max(0, ...facts.mates.map((mate) => mate.bestStreak));
-  if (best >= LEAD && best > facts.bestStreak) {
+  if (best >= LEAD) {
     const leader = facts.mates.find((mate) => mate.bestStreak === best)!;
     return { title: `${leader.name} johtaa`, text: `Paras putki tänään on ${best}. Vartija odottaa sinua.` };
   }
-  return facts.status === "playing"
-    ? { title: "Vartija odottaa yhä", text: "Pakkasi on kesken. Vieläkö uskallat jatkaa?" }
-    : { title: "Vartija odottaa", text: "Päivän pakka on jakamatta. Uskallatko yrittää pakoa?" };
+  return { title: "Vartija odottaa", text: "Päivän pakka on jakamatta. Uskallatko yrittää pakoa?" };
 }
 
 export function escapeNews(name: string, blockName: string): Message {

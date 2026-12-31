@@ -229,19 +229,17 @@ export class Store {
       const waiting = this.#db
         .prepare(
           `SELECT a.player_id, a.token, a.created_at, g.status, g.position,
-             (SELECT MAX(date) FROM guesses WHERE player_id = a.player_id) AS last_played,
-             (SELECT MAX(streak) FROM guesses WHERE player_id = a.player_id AND date = ?) AS best
+             (SELECT MAX(date) FROM guesses WHERE player_id = a.player_id) AS last_played
            FROM push_addresses a LEFT JOIN games g ON g.player_id = a.player_id AND g.date = ?
            WHERE a.reminded_on IS NOT ?`,
         )
-        .all(date, date, date);
+        .all(date, date);
       const mark = this.#db.prepare("UPDATE push_addresses SET reminded_on = ? WHERE player_id = ?");
       return waiting.flatMap((row) => {
         const playerId = Number(row.player_id);
         const message = reminderFor(
           {
             status: row.position ? (row.status as Status) : "not_started",
-            bestStreak: Number(row.best ?? 0),
             lastPlayed: row.last_played === null ? null : String(row.last_played),
             notificationsSince: new Date(String(row.created_at)),
             mates: this.#blocks.view(playerId, date)?.members.filter((member) => !member.you) ?? [],
