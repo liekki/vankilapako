@@ -75,7 +75,10 @@ test("the privacy pages show the contact, escaped", async () => {
       const html = await res.text();
       assert.equal(res.status, 200);
       assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
-      assert.ok(html.includes("Aku &#38; Co &#60;x&#62;") && html.includes("mailto:aku@example.com"), path);
+      assert.ok(html.includes("Aku &#38; Co &#60;x&#62;"), path);
+      assert.ok(!html.includes("@") && !html.includes("mailto:"), "the address is disguised");
+      const shown = html.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
+      assert.ok(shown.includes('<a href="mailto:aku@example.com">aku@example.com</a>'), path);
       for (const [, link] of html.matchAll(/href="(\/[^"]*)"/g)) assert.ok(PATHS.includes(link!), link);
       assert.equal((await fetch(s.base + path, { method: "HEAD" })).status, 200);
       assert.equal((await fetch(s.base + path, { method: "POST" })).status, 404);

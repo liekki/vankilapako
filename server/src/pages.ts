@@ -11,6 +11,9 @@ const STYLE = `
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** Every character as a code. Browsers show it as usual, but simple address collectors don't recognise it. */
+const disguise = (text: string) => Array.from(text, (c) => `&#${c.codePointAt(0)};`).join("");
+
 const page = (lang: string, title: string, body: string) => `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -133,7 +136,6 @@ const PAGES: Record<string, (parts: Parts) => string> = {
 /** The public pages by path. Without a contact there are none, as they would be incomplete. */
 export function buildPages(contact: Contact | undefined): Map<string, string> {
   if (!contact) return new Map();
-  const email = escapeHtml(contact.email);
-  const parts = { name: escapeHtml(contact.name), email: `<a href="mailto:${email}">${email}</a>` };
+  const parts = { name: escapeHtml(contact.name), email: `<a href="${disguise(`mailto:${contact.email}`)}">${disguise(contact.email)}</a>` };
   return new Map(Object.entries(PAGES).map(([path, render]) => [path, render(parts)]));
 }
