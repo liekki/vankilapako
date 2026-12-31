@@ -24,6 +24,8 @@ The workflow signs with the same key, from the repository secrets `ANDROID_KEYST
 `ANDROID_KEYSTORE_PASSWORD`. Its run number plus one becomes the `versionCode`, so renaming the workflow file,
 which restarts the count, would stop new alphas from installing over old ones.
 
+Each run also keeps a bundle of the same version for Google Play: see [`store/README.md`](../store/README.md).
+
 ## Filament
 
 The compiled materials in `app/src/main/assets/materials` only work with the Filament version they were

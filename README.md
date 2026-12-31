@@ -46,6 +46,7 @@ Built with Node, TypeScript and SQLite on the server, Swift, SwiftUI and Reality
 | `android/` | Kotlin, Jetpack Compose and Filament app |
 | `shared/` | Voxel models, card pixel art, font, app icon and shared API examples |
 | `docs/specs/` | Design documents and the reasons behind them |
+| `store/` | Google Play texts, pictures and form answers, and how to release there |
 | `images/` | The playthrough GIF above |
 
 Release builds talk to `https://vankilapako.muhku.net` (set in [`ios/App/Game/ApiClient.swift`](ios/App/Game/ApiClient.swift) and [`android/app/build.gradle.kts`](android/app/build.gradle.kts)). Pushing `server/` to `main` tests and deploys it ([`deploy.yml`](.github/workflows/deploy.yml)); pushing `android/` or `shared/` publishes a signed Android alpha prerelease ([`android-alpha.yml`](.github/workflows/android-alpha.yml)).

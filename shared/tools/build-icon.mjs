@@ -32,17 +32,19 @@ function pixel(x, y) {
   return jailor[y]?.[x] ?? ".";
 }
 
-/** `inset` is the empty border, in art pixels, around the 16 x 16 drawing. */
-function png(size, inset = 0) {
+/** `inset` is the empty border, in art pixels, around the 16 x 16 drawing. `alpha` adds a fully opaque channel. */
+function png(size, inset = 0, alpha = false) {
+  const bytes = alpha ? 4 : 3;
   const scale = size / (16 + inset * 2);
   const rows = [];
   for (let y = 0; y < size; y++) {
-    const row = Buffer.alloc(1 + size * 3);
+    const row = Buffer.alloc(1 + size * bytes, 255);
     for (let x = 0; x < size; x++) {
       const [ax, ay] = [Math.floor(x / scale - inset), Math.floor(y / scale - inset)];
       const hex = colors[pixel(ax, ay)];
-      row.writeUIntBE(parseInt(hex.slice(1), 16), 1 + x * 3, 3);
+      row.writeUIntBE(parseInt(hex.slice(1), 16), 1 + x * bytes, 3);
     }
+    row[0] = 0; // No filter
     rows.push(row);
   }
   const chunk = (type, data) => {
@@ -56,7 +58,7 @@ function png(size, inset = 0) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(size, 0);
   header.writeUInt32BE(size, 4);
-  header.set([8, 2, 0, 0, 0], 8);
+  header.set([8, alpha ? 6 : 2, 0, 0, 0], 8);
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk("IHDR", header), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0)),
@@ -75,3 +77,5 @@ writeFileSync(new URL("Contents.json", ios), JSON.stringify({
 const android = new URL("android/app/src/main/res/drawable-nodpi/", root);
 mkdirSync(android, { recursive: true });
 writeFileSync(new URL("icon_foreground.png", android), png(416, 5));
+// Google Play wants 512 pixels and an alpha channel.
+writeFileSync(new URL("store/icon.png", root), png(512, 0, true));
