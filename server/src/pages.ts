@@ -32,8 +32,8 @@ const privacyFi = ({ name, email }: Parts) => page("fi", "Vankilapako: tietosuoj
 <p><a href="/privacy" hreflang="en">In English</a></p>
 <p>Vankilapako on korttipeli. Se ei kysy sähköpostia, puhelinnumeroa tai salasanaa, eikä siinä ole mainoksia
 eikä käytön seurantaa.</p>
-<h2>Kuka vastaa tiedoista</h2>
-<p>${name}, ${email}</p>
+<h2>Yhteystiedot</h2>
+<p>Pelin on tehnyt ja sitä ylläpitää ${name}. Jos sinulla on kysyttävää tiedoistasi, kirjoita: ${email}</p>
 <h2>Mitä tallennetaan ja miksi</h2>
 <ul>
 <li><strong>Pelaajatunnus:</strong> peli luo satunnaisen tunnuksen, kun avaat sen ensimmäisen kerran. Puhelin säilyttää
@@ -65,8 +65,8 @@ const privacyEn = ({ name, email }: Parts) => page("en", "Vankilapako: privacy p
 <p><a href="/tietosuoja" hreflang="fi">Suomeksi</a></p>
 <p>Vankilapako is a card game. It doesn't ask for an email address, phone number or password, and it has no ads
 or usage tracking.</p>
-<h2>Who is responsible</h2>
-<p>${name}, ${email}</p>
+<h2>Contact</h2>
+<p>The game is made and run by ${name}. If you have any questions about your data, write to ${email}</p>
 <h2>What is stored and why</h2>
 <ul>
 <li><strong>Player ID:</strong> the game makes a random ID when you first open it. The phone keeps it, and the server
@@ -106,7 +106,7 @@ silloin pelissä, tai kirjoita, niin katsotaan, löytyykö pelaaja muulla tavall
 <h2>Mitä poistetaan</h2>
 <p>Pelaajatunnus, arvaukset, pakojen määrä, nimesi, selliosaston jäsenyys ja ilmoitusosoite. Poistoa ei voi perua.
 IP-osoite voi säilyä palvelimen teknisissä lokeissa, kunnes ne poistuvat.</p>
-<p>Pelistä vastaa ${name}. <a href="/tietosuoja">Tietosuojaseloste</a></p>`);
+<p>Pelin on tehnyt ja sitä ylläpitää ${name}. <a href="/tietosuoja">Tietosuojaseloste</a></p>`);
 
 const deletionEn = ({ name, email }: Parts) => page("en", "Vankilapako: delete your data", `
 <p><a href="/poista-tiedot" hreflang="fi">Suomeksi</a></p>
@@ -121,7 +121,7 @@ game, or write to us and we'll see whether the player can be found another way.<
 <h2>What is deleted</h2>
 <p>Your player ID, guesses, number of escapes, name, cell block membership and notification address. This can't be undone.
 An IP address may remain in the server's technical logs until they expire.</p>
-<p>${name} is responsible for the game. <a href="/privacy">Privacy policy</a></p>`);
+<p>The game is made and run by ${name}. <a href="/privacy">Privacy policy</a></p>`);
 
 const PAGES: Record<string, (parts: Parts) => string> = {
   "/tietosuoja": privacyFi,

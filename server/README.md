@@ -33,7 +33,10 @@ folder with the downloaded key:
 `/tietosuoja` and `/privacy` hold the privacy policy, and `/poista-tiedot` and `/delete-data` tell how to have data
 deleted. Google Play links to them. They show a contact from the settings, and are missing (404) without it:
 
-    ssh -p <port> dokku@<host> config:set vankilapako CONTACT_NAME="'<name>'" CONTACT_EMAIL=<email>
+    ssh -p <port> dokku@<host> config:set --encoded vankilapako \
+      CONTACT_NAME=$(printf %s "<name>" | base64) CONTACT_EMAIL=$(printf %s "<email>" | base64)
+
+They are sent as base64, because a space in the name would otherwise be lost on the way.
 
 Players delete themselves in the Android app (`DELETE /v1/player`). For a request by email, on the server:
 
