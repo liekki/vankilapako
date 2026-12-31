@@ -76,6 +76,8 @@ dependencies {
     // Keep in step with the compiled materials: see README.md.
     implementation("com.google.android.filament:filament-android:1.82.0")
     implementation("com.google.firebase:firebase-messaging:26.0.3")
+    // Firebase brings a version too old for asking permissions, which fails the release build.
+    constraints { implementation("androidx.fragment:fragment:1.9.2") }
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     testImplementation("junit:junit:4.13.2")

@@ -1,6 +1,7 @@
 package net.muhku.vankilapako.ui
 
 import android.view.SurfaceView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
@@ -290,13 +295,31 @@ private fun PushButton(ui: PushUi, toggle: () -> Unit) {
             pixelStyle(20, Colors.caught),
         )
     }
-    BasicText(
-        stringResource(if (ui.on) R.string.notifications_on else R.string.notifications_off),
+    Row(
         Modifier.testTag("push").alpha(if (ui.busy) 0.4f else 1f)
-            .clickable(!ui.busy, role = Role.Switch, onClick = toggle)
+            .toggleable(ui.on, !ui.busy, Role.Checkbox) { toggle() }
             .block(Colors.steel).padding(horizontal = 14.dp, vertical = 12.dp),
-        pixelStyle(21),
-    )
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        BasicText(stringResource(if (ui.on) R.string.notifications_on else R.string.notifications_off), style = pixelStyle(21))
+        CheckBox(ui.on)
+    }
+}
+
+/** A square of pixels, with a cross of pixels when checked. */
+@Composable
+private fun CheckBox(checked: Boolean) = Canvas(Modifier.size(22.dp)) {
+    val pixel = size.width / 11
+    fun dot(x: Int, y: Int, w: Int, h: Int, color: Color) =
+        drawRect(color, Offset(x * pixel, y * pixel), Size(w * pixel, h * pixel))
+    dot(0, 0, 11, 11, Colors.paper)
+    dot(1, 1, 9, 9, Colors.cardBlack)
+    if (checked) {
+        for (i in 2..7) {
+            dot(i, i, 2, 2, Colors.gold)
+            dot(9 - i, i, 2, 2, Colors.gold)
+        }
+    }
 }
 
 @Composable

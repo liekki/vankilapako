@@ -93,7 +93,8 @@ the server logs that once at startup. `FCM_URL` points to a fake for tests and i
 the player has joined or created a block and closes the dialog. Android 12 and older need no permission, so
 notifications turn on then. A player who says no isn't asked again.
 
-**Button** in the ending panel, below the countdown: "Ilmoitukset: päällä" or "Ilmoitukset: pois". If Android blocks
+**Button** in the ending panel, below the countdown: "Ilmoitukset: päällä" or "Ilmoitukset: pois", with a
+checked or empty box at the end. If Android blocks
 them, tapping it opens the phone's settings. If turning on or off fails, the button keeps its old state and shows
 "Ei yhteyttä". The app registers again at every launch while they are on.
 
