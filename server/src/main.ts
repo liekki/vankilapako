@@ -23,8 +23,14 @@ if (fcmUrl && production) throw new Error("FCM_URL must not be set in production
 // Base64, because the JSON has quotes and line breaks.
 const encoded = process.env.FCM_SERVICE_ACCOUNT_BASE64;
 const serviceAccount = encoded && Buffer.from(encoded, "base64").toString("utf8");
-const push = serviceAccount ? new Push(store, new Fcm({ serviceAccount, url: fcmUrl })) : null;
-if (!push) console.log("FCM_SERVICE_ACCOUNT_BASE64 is not set, so no notifications are sent");
+let push: Push | null = null;
+try {
+  if (serviceAccount) push = new Push(store, new Fcm({ serviceAccount, url: fcmUrl }));
+} catch (error) {
+  // The game must go on without notifications.
+  console.error("The Firebase key can't be used:", error instanceof Error ? error.message : "unknown error");
+}
+if (!serviceAccount) console.log("FCM_SERVICE_ACCOUNT_BASE64 is not set, so no notifications are sent");
 
 const report = (error: unknown) => console.error("Sending notifications failed:", error);
 const reminders = setInterval(() => push?.remind().catch(report), 30_000);
