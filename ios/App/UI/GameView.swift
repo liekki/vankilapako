@@ -4,6 +4,7 @@ import SwiftUI
 struct GameView: View {
     @State private var scene: GameScene
     @State private var model: GameModel
+    @State private var blocks: BlockModel
     @State private var veil = 0.0
     @State private var updates: EventSubscription?
     @Environment(\.scenePhase) private var scenePhase
@@ -13,7 +14,10 @@ struct GameView: View {
         // The scene only fails to load if the app was built without its art.
         let scene = try! GameScene()
         _scene = State(initialValue: scene)
-        _model = State(initialValue: GameModel(api: ApiClient(), tokens: KeychainTokenStore(), stage: scene))
+        let api = ApiClient(), tokens = KeychainTokenStore()
+        let model = GameModel(api: api, tokens: tokens, stage: scene)
+        _model = State(initialValue: model)
+        _blocks = State(initialValue: BlockModel(api: api, tokens: tokens, onEntered: { await model.refresh() }))
     }
 
     var body: some View {
@@ -35,7 +39,7 @@ struct GameView: View {
                     .gesture(swipe(width: geometry.size.width))
                     .onTapGesture { model.skipIntro() }
                     .accessibilityHidden(true)
-                GameOverlay(model: model)
+                GameOverlay(model: model, blocks: blocks)
                     .padding(.top, geometry.safeAreaInsets.top)
                     .padding(.bottom, geometry.safeAreaInsets.bottom)
             }
@@ -44,6 +48,12 @@ struct GameView: View {
                 let height = geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
                 scene.aspectRatio = Float(geometry.size.width / height)
             }
+        }
+        .ignoresSafeArea(.keyboard) // The dialog's keyboard mustn't move the game behind it.
+        .fullScreenCover(isPresented: Binding(get: { blocks.step != nil }, set: { if !$0 { blocks.close() } })) {
+            BlockDialog(blocks: blocks)
+                .presentationBackground(.black.opacity(0.5))
+                .statusBarHidden()
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -62,10 +72,20 @@ struct GameView: View {
                 delay = 10
             }
         }
+        .task(id: loadedDate) {
+            // After the game has loaded, which may be as a new player, and when the day changes.
+            if loadedDate != nil { await blocks.refresh() }
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.refresh() } }
+            guard phase == .active else { return }
+            Task { await model.refresh() }
+            if blocks.known { Task { await blocks.refresh() } }
         }
         .onChange(of: reduceMotion) { _, value in scene.reduceMotion = value }
+    }
+
+    private var loadedDate: String? {
+        model.phase == .loading || model.phase == .loadFailed ? nil : model.state?.date
     }
 
     private func swipe(width: Double) -> some Gesture {

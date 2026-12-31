@@ -17,7 +17,7 @@ interface Api {
     suspend fun guess(guess: Guess, token: String): GuessResult
 }
 
-class ApiClient(private val baseUrl: String) : Api {
+class ApiClient(private val baseUrl: String) : Api, BlockApi {
     @Serializable
     private data class NewPlayer(val token: String)
 
@@ -27,6 +27,27 @@ class ApiClient(private val baseUrl: String) : Api {
 
     override suspend fun guess(guess: Guess, token: String) =
         send(GuessResult.serializer(), "POST", "/v1/guess", token, json.encodeToString(Guess.serializer(), guess))
+
+    @Serializable
+    private data class NewMember(val name: String, val code: String? = null)
+
+    override suspend fun block(token: String) = send(BlockAnswer.serializer(), "GET", "/v1/block", token).block
+
+    override suspend fun checkCode(code: String, token: String) =
+        send(BlockCheck.serializer(), "GET", "/v1/blocks/$code", token)
+
+    override suspend fun createBlock(name: String, token: String) = enter("/v1/blocks", NewMember(name), token)
+
+    override suspend fun joinBlock(code: String, name: String, token: String) =
+        enter("/v1/blocks/join", NewMember(name, code), token)
+
+    override suspend fun leaveBlock(token: String) {
+        send(BlockAnswer.serializer(), "POST", "/v1/block/leave", token)
+    }
+
+    private suspend fun enter(path: String, member: NewMember, token: String): Block =
+        send(BlockAnswer.serializer(), "POST", path, token, json.encodeToString(NewMember.serializer(), member)).block
+            ?: throw ApiException.Unavailable()
 
     private suspend fun <T> send(
         type: KSerializer<T>,
@@ -68,6 +89,7 @@ class ApiClient(private val baseUrl: String) : Api {
         val json = Json { ignoreUnknownKeys = true }
 
         fun <T> decode(type: KSerializer<T>, status: Int, text: String): T {
+            if (status == 404 || status == 409) blockRefusal(text)?.let { throw BlockRefused(it) }
             try {
                 when (status) {
                     in 200..299 -> return json.decodeFromString(type, text)
@@ -79,5 +101,12 @@ class ApiClient(private val baseUrl: String) : Api {
             }
             throw ApiException.Unavailable()
         }
+
+        private fun blockRefusal(text: String): BlockRefusal? =
+            try {
+                json.decodeFromString(BlockFailure.serializer(), text).error
+            } catch (_: SerializationException) {
+                null // Another kind of answer, such as a guess that came too late.
+            }
     }
 }

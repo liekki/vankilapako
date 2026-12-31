@@ -1,11 +1,11 @@
 #!/bin/bash
 # Plays the app in the simulator against a local server and saves screenshots to build/screenshots.
-# Usage: ./playthrough.sh [testEscape|testDeckRunsOut|testConnectionLost|testOffline ...]   Needs Node 24 as `node`.
+# Usage: ./playthrough.sh [testEscape|testDeckRunsOut|testConnectionLost|testCellBlock|testOffline ...]   Needs Node 24 as `node`.
 set -euo pipefail
 cd "$(dirname "$0")"
 DEVICE="${DEVICE:-iPhone 16}"
 XCODE=(xcodebuild -project Vankilapako.xcodeproj -scheme VankilapakoUITests -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build)
-[ $# -gt 0 ] || set -- testEscape testDeckRunsOut testConnectionLost testOffline
+[ $# -gt 0 ] || set -- testEscape testDeckRunsOut testConnectionLost testCellBlock testOffline
 xcodegen -q
 "${XCODE[@]}" build-for-testing -quiet
 mkdir -p build/screenshots
@@ -14,7 +14,7 @@ trap '[ -z "$server" ] || kill "$server" 2>/dev/null || true' EXIT
 for name in "$@"; do
   data=$(mktemp -d)
   case $name in
-    testEscape|testConnectionLost) deck="QH 7D KH 2D 10H AD 9H 4D JH 5H 3D 8H" ;;
+    testEscape|testConnectionLost|testCellBlock) deck="QH 7D KH 2D 10H AD 9H 4D JH 5H 3D 8H" ;;
     testDeckRunsOut) deck="QH 2S 7D KH 2D 10H AD 9H 4D JH 5H" ;;
     *) deck="" ;;
   esac

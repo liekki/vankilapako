@@ -14,11 +14,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +56,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.muhku.vankilapako.BuildConfig
 import net.muhku.vankilapako.R
+import net.muhku.vankilapako.game.BlockModel
 import net.muhku.vankilapako.game.Card
 import net.muhku.vankilapako.game.CardColor
 import net.muhku.vankilapako.game.Countdown
@@ -66,27 +71,32 @@ import net.muhku.vankilapako.game.canReset
 
 /** The 3D scene with text and buttons on top. `scope` runs game actions, which must outlive the gesture. */
 @Composable
-fun GameScreen(model: GameModel?, surface: SurfaceView, veil: () -> Float, scope: CoroutineScope) {
+fun GameScreen(model: GameModel?, blocks: BlockModel?, surface: SurfaceView, veil: () -> Float, scope: CoroutineScope) {
     Box(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
         AndroidView({ surface }, Modifier.fillMaxSize().clearAndSetSemantics {})
         if (veil() > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil())))
-        if (model == null) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) { Title() }
+        if (model == null || blocks == null) {
+            Column(Modifier.fillMaxSize().gamePadding(), horizontalAlignment = Alignment.CenterHorizontally) { Title() }
         } else {
             val ui by model.ui.collectAsState()
             Box(Modifier.fillMaxSize().swipes(model, scope).pointerInput(model) { detectTapGestures { model.skipIntro() } })
             Column(
-                Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp),
+                Modifier.fillMaxSize().gamePadding().padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Overlay(ui, model, scope)
+                Overlay(ui, model, blocks, scope)
             }
+            BlockDialog(blocks, scope)
             if (BuildConfig.DEBUG) {
                 ResetButton(ui.phase.canReset, Modifier.align(Alignment.TopEnd)) { scope.launch { model.reset() } }
             }
         }
     }
 }
+
+/** Clear of the system bars and camera. The cell block dialog's keyboard mustn't move the game behind it. */
+@Composable
+private fun Modifier.gamePadding() = windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))
 
 private fun Modifier.swipes(model: GameModel, scope: CoroutineScope) = pointerInput(model) {
     awaitEachGesture {
@@ -111,7 +121,7 @@ private fun Modifier.swipes(model: GameModel, scope: CoroutineScope) = pointerIn
 }
 
 @Composable
-private fun ColumnScope.Overlay(ui: GameUi, model: GameModel, scope: CoroutineScope) {
+private fun ColumnScope.Overlay(ui: GameUi, model: GameModel, blocks: BlockModel, scope: CoroutineScope) {
     val state = ui.state
     when {
         ui.phase == Phase.Loading || ui.phase == Phase.LoadFailed || state == null -> {
@@ -130,11 +140,15 @@ private fun ColumnScope.Overlay(ui: GameUi, model: GameModel, scope: CoroutineSc
             BlockButton(stringResource(R.string.skip), Colors.steel, Modifier.padding(bottom = 16.dp)) { model.skipIntro() }
         }
         ui.phase == Phase.Finished -> {
+            // Takes up the streak panel's room, so that the cell block button stays where it was.
+            Box(Modifier.alpha(0f).clearAndSetSemantics {}) { Status(state) }
+            OpenBlockButton(blocks, true, scope)
             Spacer(Modifier.weight(1f))
             Ending(state, ui.countdown)
         }
         else -> {
             Status(state)
+            OpenBlockButton(blocks, ui.phase == Phase.Ready, scope)
             Spacer(Modifier.weight(1f))
             ui.message?.let { Banner(it, state, Modifier.padding(bottom = 16.dp)) }
             if (ui.phase is Phase.Retry) {
@@ -151,7 +165,7 @@ private fun ColumnScope.Overlay(ui: GameUi, model: GameModel, scope: CoroutineSc
 private fun ResetButton(enabled: Boolean, modifier: Modifier, reset: () -> Unit) {
     BasicText(
         "Nollaa",
-        modifier.safeDrawingPadding().padding(top = 112.dp, end = 20.dp)
+        modifier.gamePadding().padding(top = 112.dp, end = 20.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .testTag("reset")
             .clickable(enabled, role = Role.Button, onClick = reset)

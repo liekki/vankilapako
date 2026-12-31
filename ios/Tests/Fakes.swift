@@ -4,8 +4,11 @@ import Foundation
 private final class BundleMarker {}
 
 func example<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
-    let url = Bundle(for: BundleMarker.self).url(forResource: name, withExtension: "json")!
-    return try ApiClient.decoder.decode(T.self, from: Data(contentsOf: url))
+    try ApiClient.decoder.decode(T.self, from: exampleData(name))
+}
+
+func exampleData(_ name: String) throws -> Data {
+    try Data(contentsOf: Bundle(for: BundleMarker.self).url(forResource: name, withExtension: "json")!)
 }
 
 final class FakeApi: Api {

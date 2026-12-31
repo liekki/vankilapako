@@ -10,7 +10,10 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import net.muhku.vankilapako.game.KeystoreTokenStore
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -106,6 +109,68 @@ class PlaythroughTest {
         waitForStreak(0)
         waitFor("a full deck", "cardsLeft") { it.text == "Kortteja jäljellä 11" }
         snapshot("10-reset")
+    }
+
+    private fun post(path: String, token: String?, body: String = ""): JSONObject {
+        val connection = URL(BuildConfig.BASE_URL + path).openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        connection.outputStream.use { it.write(body.toByteArray()) }
+        return JSONObject(connection.inputStream.use { it.readBytes().decodeToString() })
+    }
+
+    private fun tapText(text: String) =
+        checkNotNull(device.wait(Until.findObject(By.text(text)), 10_000)) { "No $text on screen" }.click()
+
+    private fun see(text: String) = assertTrue("No $text on screen", device.wait(Until.hasObject(By.text(text)), 10_000))
+
+    @Test fun cellBlock() {
+        launch()
+        waitForTurn()
+        find("openBlock").click()
+        snapshot("11-join-or-create")
+        tapText("Perusta oma selliosasto")
+        find("name").text = "aino"
+        snapshot("12-name")
+        tapText("Valmis")
+        see("Aino (sinä)")
+        val code = find("blockCode").text
+
+        val mate = post("/v1/players", null).getString("token")
+        post("/v1/blocks/join", mate, """{"code":"$code","name":"Väinö"}""")
+        tapText("Sulje")
+        find("openBlock").click()
+        see("Väinö")
+        snapshot("13-cell-block")
+
+        tapText("Poistu selliosastosta")
+        see("Haluatko varmasti poistua?")
+        snapshot("14-leave")
+        tapText("Poistu")
+        see("Liity selliosastoon")
+
+        find("openBlock").click()
+        find("code").text = "222222"
+        tapText("Jatka")
+        see("Koodilla ei löydy selliosastoa")
+        find("code").text = code.lowercase()
+        tapText("Jatka")
+        see("Mikä on nimesi?")
+        find("name").text = "väinö"
+        tapText("Valmis")
+        see("Nimi on jo käytössä")
+        snapshot("15-name-taken")
+        find("name").text = "Aino"
+        tapText("Valmis")
+        see("Aino (sinä)")
+        tapText("Sulje")
+        guess("red")
+        waitForStreak(1)
+        launch()
+        waitForTurn()
+        waitFor("the block after a restart", "openBlock") { it.text.startsWith("SELLIOSASTO ") }
+        snapshot("16-in-a-block")
     }
 
     @Test fun offline() {

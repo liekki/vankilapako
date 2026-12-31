@@ -6,7 +6,7 @@ protocol Api {
     func guess(_ guess: Guess, token: String) async throws -> GuessResult
 }
 
-struct ApiClient: Api {
+struct ApiClient: Api, BlockApi {
     #if DEBUG
     static let baseURL = URL(string: "http://localhost:5055")!
     #else
@@ -40,6 +40,33 @@ struct ApiClient: Api {
         try await send("POST", "v1/guess", token: token, body: JSONEncoder().encode(guess))
     }
 
+    func block(token: String) async throws -> CellBlock? {
+        let answer: BlockAnswer = try await send("GET", "v1/block", token: token)
+        return answer.block
+    }
+
+    func checkCode(_ code: String, token: String) async throws -> BlockCheck {
+        try await send("GET", "v1/blocks/\(code)", token: token)
+    }
+
+    func createBlock(name: String, token: String) async throws -> CellBlock {
+        try await enter("v1/blocks", ["name": name], token: token)
+    }
+
+    func joinBlock(code: String, name: String, token: String) async throws -> CellBlock {
+        try await enter("v1/blocks/join", ["code": code, "name": name], token: token)
+    }
+
+    func leaveBlock(token: String) async throws {
+        let _: BlockAnswer = try await send("POST", "v1/block/leave", token: token)
+    }
+
+    private func enter(_ path: String, _ member: [String: String], token: String) async throws -> CellBlock {
+        let answer: BlockAnswer = try await send("POST", path, token: token, body: JSONEncoder().encode(member))
+        guard let block = answer.block else { throw ApiError.unavailable }
+        return block
+    }
+
     private func send<T: Decodable>(_ method: String, _ path: String, token: String? = nil, body: Data? = nil) async throws -> T {
         var request = URLRequest(url: Self.baseURL.appending(path: path))
         request.httpMethod = method
@@ -53,6 +80,9 @@ struct ApiClient: Api {
     }
 
     static func decode<T: Decodable>(status: Int, data: Data) throws -> T {
+        if status == 404 || status == 409, let refused = try? decoder.decode(BlockFailure.self, from: data) {
+            throw refused.error
+        }
         switch status {
         case 200..<300:
             if let value = try? decoder.decode(T.self, from: data) { return value }

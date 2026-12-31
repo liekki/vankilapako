@@ -37,6 +37,7 @@ object Colors {
     val steel = Color(0xFF525C6E)
     val correct = Color(0xFF337A40)
     val cardRed = Color(0xFFBF2633)
+    val caught = Color(0xFFFF8A80)
     val cardBlack = Color(0xFF1F1F29)
 }
 

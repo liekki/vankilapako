@@ -1,12 +1,12 @@
 #!/bin/bash
 # Plays the app in a running emulator against a local server and saves screenshots to
-# app/build/screenshots. Usage: ./playthrough.sh [escape|deckRunsOut|offline|tokenIsStored ...]
+# app/build/screenshots. Usage: ./playthrough.sh [escape|deckRunsOut|offline|tokenIsStored|cellBlock ...]
 # Needs JAVA_HOME, ANDROID_HOME and Node 24 as `node`.
 set -euo pipefail
 cd "$(dirname "$0")"
 ADB=("$ANDROID_HOME/platform-tools/adb" -e)
 APP=net.muhku.vankilapako
-[ $# -gt 0 ] || set -- tokenIsStored escape deckRunsOut offline
+[ $# -gt 0 ] || set -- tokenIsStored escape deckRunsOut cellBlock offline
 ./gradlew -q assembleDebug assembleDebugAndroidTest
 "${ADB[@]}" install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
 "${ADB[@]}" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >/dev/null
@@ -15,7 +15,7 @@ server=""
 trap '[ -z "$server" ] || kill "$server" 2>/dev/null || true' EXIT
 for name in "$@"; do
   case $name in
-    escape) deck="QH 7D KH 2D 10H AD 9H 4D JH 5H 3D 8H" ;;
+    escape|cellBlock) deck="QH 7D KH 2D 10H AD 9H 4D JH 5H 3D 8H" ;;
     deckRunsOut) deck="QH 2S 7D KH 2D 10H AD 9H 4D JH 5H" ;;
     *) deck="" ;;
   esac

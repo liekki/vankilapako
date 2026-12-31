@@ -26,15 +26,18 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import net.muhku.vankilapako.game.ApiClient
+import net.muhku.vankilapako.game.BlockModel
 import net.muhku.vankilapako.game.GameModel
 import net.muhku.vankilapako.game.GuessResult
 import net.muhku.vankilapako.game.KeystoreTokenStore
+import net.muhku.vankilapako.game.Phase
 import net.muhku.vankilapako.scene.GameScene
 import net.muhku.vankilapako.ui.GameScreen
 
 class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
     private var scene: GameScene? = null
     private var model by mutableStateOf<GameModel?>(null)
+    private var blocks by mutableStateOf<BlockModel?>(null)
     private var veil by mutableFloatStateOf(0f)
     private var lastFrame = 0L
 
@@ -46,16 +49,21 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         val surface = SurfaceView(this)
-        setContent { GameScreen(model, surface, { veil }, lifecycleScope) }
+        setContent { GameScreen(model, blocks, surface, { veil }, lifecycleScope) }
 
         lifecycleScope.launch {
             val scene = GameScene.create(assets, surface, ::isMotionReduced) { veil = it }
             this@MainActivity.scene = scene
             scene.awaitReady()
-            val model = GameModel(ApiClient(BuildConfig.BASE_URL), KeystoreTokenStore(applicationContext), scene, ::vibrate)
+            val api = ApiClient(BuildConfig.BASE_URL)
+            val tokens = KeystoreTokenStore(applicationContext)
+            val model = GameModel(api, tokens, scene, ::vibrate)
+            val blocks = BlockModel(api, tokens, onEntered = model::refresh)
             this@MainActivity.model = model
+            this@MainActivity.blocks = blocks
             launch { model.load() }
-            launch { refreshWhenResumed(model) }
+            launch { refreshWhenResumed(model, blocks) }
+            launch { refreshBlock(model, blocks) }
             launch { refreshAtMidnight(model) }
         }
     }
@@ -84,9 +92,18 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
         scene?.tick(seconds, frameTimeNanos)
     }
 
-    private suspend fun refreshWhenResumed(model: GameModel) =
+    private suspend fun refreshWhenResumed(model: GameModel, blocks: BlockModel) =
         // The game's own coroutine must outlive a pause, so it isn't started inside this block.
-        repeatOnLifecycle(Lifecycle.State.RESUMED) { lifecycleScope.launch { model.refresh() } }
+        repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            lifecycleScope.launch { model.refresh() }
+            if (blocks.ui.value.known) lifecycleScope.launch { blocks.refresh() }
+        }
+
+    /** After the game has loaded, which may be as a new player, and when the day changes. */
+    private suspend fun refreshBlock(model: GameModel, blocks: BlockModel) =
+        model.ui.map { (it.phase != Phase.Loading && it.phase != Phase.LoadFailed) to it.state?.date }
+            .distinctUntilChanged()
+            .collectLatest { (loaded) -> if (loaded) blocks.refresh() }
 
     private suspend fun refreshAtMidnight(model: GameModel) =
         model.ui.map { it.countdown }.distinctUntilChanged().collectLatest { countdown ->
