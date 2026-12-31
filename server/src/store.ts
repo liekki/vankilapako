@@ -3,6 +3,8 @@ import { DatabaseSync } from "node:sqlite";
 import { BLOCK_SCHEMA, Blocks } from "./blocks.ts";
 import type { Block, BlockError, Names } from "./blocks.ts";
 import { helsinkiDate, isoSeconds, nextMidnight } from "./day.ts";
+import { reminderFor } from "./reminders.ts";
+import type { Message } from "./reminders.ts";
 import { applyGuess, GOAL, parseCard, shuffledDeck } from "./rules.ts";
 import type { Card, Color, Status } from "./rules.ts";
 
@@ -22,7 +24,7 @@ export type GameState = {
 export type GuessRequest = { date: string; index: number; color: Color };
 export type ConflictReason = "new_day" | "day_over" | "out_of_sync";
 export type GuessOutcome =
-  | { kind: "played"; card: Card; correct: boolean; state: GameState }
+  | { kind: "played"; card: Card; correct: boolean; state: GameState; escapedNow: boolean }
   | { kind: "conflict"; error: ConflictReason; state: GameState };
 
 type GameRow = { deck_id: number; position: number; streak: number; status: Status; cards: string };
@@ -64,6 +66,13 @@ const SCHEMA = `
     streak INTEGER NOT NULL,
     PRIMARY KEY (player_id, date, card_index),
     FOREIGN KEY (player_id, date) REFERENCES games(player_id, date)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS push_addresses (
+    player_id INTEGER PRIMARY KEY REFERENCES players(id),
+    platform TEXT NOT NULL CHECK (platform IN ('android')),
+    token TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    reminded_on TEXT
   ) STRICT;
 `;
 
@@ -128,6 +137,7 @@ export class Store {
           card: parseCard(deck[request.index]!),
           correct: past?.correct === 1,
           state: this.#state(playerId, game, now),
+          escapedNow: false,
         };
       }
       if (game.status !== "playing") return conflict("day_over");
@@ -150,6 +160,7 @@ export class Store {
         card,
         correct,
         state: this.#state(playerId, { ...game, ...progress }, now),
+        escapedNow: progress.status === "escaped",
       };
     });
   }
@@ -185,6 +196,85 @@ export class Store {
 
   leaveBlock(playerId: number): void {
     this.#transaction(() => this.#blocks.leave(playerId));
+  }
+
+  /** Turns notifications on. A token another player had, as before a reset, moves to this one. */
+  setPushAddress(playerId: number, platform: "android", token: string): void {
+    this.#transaction(() => {
+      this.#db.prepare("DELETE FROM push_addresses WHERE token = ? AND player_id <> ?").run(token, playerId);
+      this.#db
+        .prepare(
+          `INSERT INTO push_addresses (player_id, platform, token, created_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT (player_id) DO UPDATE SET platform = excluded.platform, token = excluded.token`,
+        )
+        .run(playerId, platform, token, isoSeconds(this.#now()));
+    });
+  }
+
+  clearPushAddress(playerId: number): void {
+    this.#db.prepare("DELETE FROM push_addresses WHERE player_id = ?").run(playerId);
+  }
+
+  dropPushAddress(token: string): void {
+    this.#db.prepare("DELETE FROM push_addresses WHERE token = ?").run(token);
+  }
+
+  /**
+   * The reminders to send now. They are marked as sent at once: a crash can lose one but never repeat it.
+   */
+  takeReminders(): { address: string; message: Message }[] {
+    return this.#transaction(() => {
+      const now = this.#now();
+      const date = helsinkiDate(now);
+      const waiting = this.#db
+        .prepare(
+          `SELECT a.player_id, a.token, a.created_at, g.status, g.position,
+             (SELECT MAX(date) FROM guesses WHERE player_id = a.player_id) AS last_played,
+             (SELECT MAX(streak) FROM guesses WHERE player_id = a.player_id AND date = ?) AS best
+           FROM push_addresses a LEFT JOIN games g ON g.player_id = a.player_id AND g.date = ?
+           WHERE a.reminded_on IS NOT ?`,
+        )
+        .all(date, date, date);
+      const mark = this.#db.prepare("UPDATE push_addresses SET reminded_on = ? WHERE player_id = ?");
+      return waiting.flatMap((row) => {
+        const playerId = Number(row.player_id);
+        const message = reminderFor(
+          {
+            status: row.position ? (row.status as Status) : "not_started",
+            bestStreak: Number(row.best ?? 0),
+            lastPlayed: row.last_played === null ? null : String(row.last_played),
+            notificationsSince: new Date(String(row.created_at)),
+            mates: this.#blocks.view(playerId, date)?.members.filter((member) => !member.you) ?? [],
+          },
+          now,
+        );
+        if (!message) return [];
+        mark.run(date, playerId);
+        return [{ address: String(row.token), message }];
+      });
+    });
+  }
+
+  /** Who should hear that this player escaped, or null outside a block. */
+  escapeAudience(playerId: number): { name: string; blockName: string; addresses: string[] } | null {
+    const member = this.#db
+      .prepare(
+        `SELECT m.name, m.block_id, b.name AS block_name
+         FROM block_members m JOIN blocks b ON b.id = m.block_id WHERE m.player_id = ?`,
+      )
+      .get(playerId);
+    if (!member) return null;
+    const others = this.#db
+      .prepare(
+        `SELECT a.token FROM push_addresses a JOIN block_members m ON m.player_id = a.player_id
+         WHERE m.block_id = ? AND a.player_id <> ?`,
+      )
+      .all(member.block_id!, playerId);
+    return {
+      name: String(member.name),
+      blockName: String(member.block_name),
+      addresses: others.map((row) => String(row.token)),
+    };
   }
 
   checkHealth(): void {

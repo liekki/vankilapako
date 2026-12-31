@@ -6,8 +6,10 @@ import { RateLimiter } from "./rate-limit.ts";
 import type { GuessRequest, Store } from "./store.ts";
 
 const MAX_BODY_BYTES = 1024;
+const MAX_PUSH_BODY_BYTES = 8192;
 
-type Reply = { status: number; body: unknown };
+/** `after` runs once the answer has been sent. */
+type Reply = { status: number; body: unknown; after?: () => void };
 const failure = (status: number, error: string): Reply => ({ status, body: { error } });
 
 export type AppOptions = {
@@ -15,9 +17,11 @@ export type AppOptions = {
   /** Use the address set by the reverse proxy. Only safe when a proxy is always in front. */
   trustProxy?: boolean;
   clock?: () => number;
+  /** Called after answering the guess that let the player escape. */
+  onEscape?: (playerId: number) => void;
 };
 
-export function createApp({ store, trustProxy = false, clock }: AppOptions): Server {
+export function createApp({ store, trustProxy = false, clock, onEscape }: AppOptions): Server {
   const newPlayers = new RateLimiter(60, 60 / 3600, clock);
   const requests = new RateLimiter(20, 5, clock);
   // New players are free to create, so guessing join codes is limited by address.
@@ -45,8 +49,28 @@ export function createApp({ store, trustProxy = false, clock }: AppOptions): Ser
           if (outcome.kind === "conflict") {
             return { status: 409, body: { error: outcome.error, state: outcome.state } };
           }
-          const { card, correct, state } = outcome;
-          return { status: 200, body: { card, correct, state } };
+          const { card, correct, state, escapedNow } = outcome;
+          return {
+            status: 200,
+            body: { card, correct, state },
+            ...(escapedNow && onEscape && { after: () => onEscape(playerId) }),
+          };
+        });
+
+      case "PUT /v1/push":
+        return asPlayer(req, async (playerId) => {
+          const body = parseObject(await readBody(req, MAX_PUSH_BODY_BYTES));
+          if (body?.platform !== "android" || typeof body.token !== "string" || !/^[\x21-\x7e]{1,4096}$/.test(body.token)) {
+            return failure(400, "invalid_request");
+          }
+          store.setPushAddress(playerId, body.platform, body.token);
+          return { status: 200, body: { on: true } };
+        });
+
+      case "DELETE /v1/push":
+        return asPlayer(req, (playerId) => {
+          store.clearPushAddress(playerId);
+          return { status: 200, body: { on: false } };
         });
 
       case "GET /v1/block":
@@ -112,6 +136,7 @@ export function createApp({ store, trustProxy = false, clock }: AppOptions): Ser
       "cache-control": "no-store",
     });
     res.end(JSON.stringify(reply.body));
+    reply.after?.();
   });
 }
 
@@ -121,14 +146,14 @@ function clientAddress(req: IncomingMessage, trustProxy: boolean): string {
   return forwarded.split(",").at(-1)?.trim() || req.socket.remoteAddress || "unknown";
 }
 
-async function readBody(req: IncomingMessage): Promise<string | null> {
+async function readBody(req: IncomingMessage, limit = MAX_BODY_BYTES): Promise<string | null> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+    if (size <= limit) chunks.push(chunk);
   }
-  return size <= MAX_BODY_BYTES ? Buffer.concat(chunks).toString("utf8") : null;
+  return size <= limit ? Buffer.concat(chunks).toString("utf8") : null;
 }
 
 const blockFailure = (error: BlockError) => failure(error === "unknown_code" ? 404 : 409, error);

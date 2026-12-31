@@ -1,5 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { createApp } from "../src/http.ts";
+import { Push } from "../src/push.ts";
+import type { Sender } from "../src/push.ts";
 import { Store } from "../src/store.ts";
 import type { StoreOptions } from "../src/store.ts";
 
@@ -12,9 +14,9 @@ export function repeat(code: string, times: number): string[] {
   return Array<string>(times).fill(code);
 }
 
-type Options = Partial<StoreOptions> & { deck?: string[]; trustProxy?: boolean; clock?: () => number };
+type Options = Partial<StoreOptions> & { deck?: string[]; trustProxy?: boolean; clock?: () => number; sender?: Sender };
 
-export async function startServer({ deck, trustProxy, clock, ...options }: Options = {}) {
+export async function startServer({ deck, trustProxy, clock, sender, ...options }: Options = {}) {
   const store = new Store({
     path: ":memory:",
     now: () => NOW,
@@ -23,7 +25,11 @@ export async function startServer({ deck, trustProxy, clock, ...options }: Optio
   });
   // Rate limiting has its own tests, so other tests run on a clock that always refills.
   let ticks = 0;
-  const app = createApp({ store, trustProxy, clock: clock ?? (() => (ticks += 3_600_000)) });
+  const push = new Push(store, sender ?? { send: async () => "sent" }, options.now ?? (() => NOW));
+  /** Settles when the escape news so far has been sent. */
+  let news: Promise<void> = Promise.resolve();
+  const onEscape = (playerId: number) => { news = push.announceEscape(playerId); };
+  const app = createApp({ store, trustProxy, onEscape, clock: clock ?? (() => (ticks += 3_600_000)) });
   await new Promise<void>((resolve) => app.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 
@@ -44,6 +50,11 @@ export async function startServer({ deck, trustProxy, clock, ...options }: Optio
 
   return {
     call,
+    remind: () => push.remind(),
+    newsSent: async () => {
+      await new Promise((resolve) => setImmediate(resolve)); // The news starts after the answer.
+      await news;
+    },
     newPlayer: async (): Promise<string> => (await call("POST", "/v1/players")).body.token,
     today: (token: string) => call("GET", "/v1/today", { token }),
     guess: (token: string, index: number, color: string, date = TODAY) =>

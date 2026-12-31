@@ -15,6 +15,11 @@ export function helsinkiDate(now: Date): string {
   return HELSINKI.format(now).slice(0, 10);
 }
 
+/** The hour of the day in Helsinki, 0-23. */
+export function helsinkiHour(now: Date): number {
+  return Number(HELSINKI.format(now).slice(11, 13));
+}
+
 /** The instant the next Helsinki calendar day begins. */
 export function nextMidnight(now: Date): Date {
   const utcMidnight = Date.parse(`${helsinkiDate(now)}T00:00:00Z`) + 24 * HOUR;

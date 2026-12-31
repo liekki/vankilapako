@@ -1,4 +1,6 @@
+import { Fcm } from "./fcm.ts";
 import { createApp } from "./http.ts";
+import { Push } from "./push.ts";
 import { parseCard } from "./rules.ts";
 import { Store } from "./store.ts";
 
@@ -14,11 +16,27 @@ if (testDeck) {
 }
 
 const store = new Store({ path, ...(testDeck && { dealDeck: () => testDeck }) });
-const server = createApp({ store, trustProxy: production });
+
+// Test-only: a stand-in for Google's server.
+const fcmUrl = process.env.FCM_URL;
+if (fcmUrl && production) throw new Error("FCM_URL must not be set in production");
+const serviceAccount = process.env.FCM_SERVICE_ACCOUNT;
+const push = serviceAccount ? new Push(store, new Fcm({ serviceAccount, url: fcmUrl })) : null;
+if (!push) console.log("FCM_SERVICE_ACCOUNT is not set, so no notifications are sent");
+
+const report = (error: unknown) => console.error("Sending notifications failed:", error);
+const reminders = setInterval(() => push?.remind().catch(report), 30_000);
+
+const server = createApp({
+  store,
+  trustProxy: production,
+  onEscape: (playerId) => push?.announceEscape(playerId).catch(report),
+});
 server.listen(port, () => console.log(`Vankilapako server listening on port ${port}`));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
+    clearInterval(reminders);
     server.close(() => {
       store.close();
       process.exit(0);
