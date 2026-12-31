@@ -12,6 +12,8 @@ val signing = Properties().apply { if (signingFile.exists()) signingFile.inputSt
 
 // Set by the alpha workflow (-PalphaNumber=N). Each alpha needs a higher number to install over the last.
 val alphaNumber = providers.gradleProperty("alphaNumber").orNull?.toInt()
+// Set for the Google Play bundle, whose players shouldn't see an alpha version. It keeps the alpha's number.
+val forPlay = providers.gradleProperty("forPlay").isPresent
 
 android {
     namespace = "net.muhku.vankilapako"
@@ -23,7 +25,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = alphaNumber ?: 1
-        versionName = "1.0.0" + (alphaNumber?.let { "-alpha.$it" } ?: "")
+        versionName = "1.0.0" + (alphaNumber?.takeUnless { forPlay }?.let { "-alpha.$it" } ?: "")
         // From google-services.json. They only identify the app, and every installed copy holds them.
         // With an empty app ID, notifications are hidden.
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:233915900260:android:d12605d39f7753c4e8da71\"")
@@ -48,10 +50,15 @@ android {
     }
     buildTypes {
         // 10.0.2.2 is the computer, seen from the emulator.
-        debug { buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:5055\"") }
+        debug {
+            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:5055\"")
+            // Hidden with -PhideReset for the store's screenshots.
+            buildConfigField("boolean", "SHOW_RESET", "${!providers.gradleProperty("hideReset").isPresent}")
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
             buildConfigField("String", "BASE_URL", "\"https://vankilapako.muhku.net\"")
+            buildConfigField("boolean", "SHOW_RESET", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

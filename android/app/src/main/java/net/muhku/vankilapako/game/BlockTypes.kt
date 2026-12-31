@@ -44,6 +44,7 @@ interface BlockApi {
     suspend fun createBlock(name: String, token: String): Block
     suspend fun joinBlock(code: String, name: String, token: String): Block
     suspend fun leaveBlock(token: String)
+    suspend fun deletePlayer(token: String)
 }
 
 /** What was typed, tidied up for the server, or null if it can't be right. */

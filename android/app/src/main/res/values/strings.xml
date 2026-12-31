@@ -39,6 +39,14 @@
     <string name="confirm_leave">Haluatko varmasti poistua?</string>
     <string name="leave">Poistu</string>
     <string name="cancel">Peruuta</string>
+    <string name="privacy">Tietosuoja</string>
+    <string name="privacy_policy">Lue tietosuojaseloste</string>
+    <string name="delete_data">Poista tietoni</string>
+    <string name="confirm_delete">Poistetaanko pelaajasi, arvauksesi, pakosi ja paikkasi selliosastossa? Tätä ei voi perua.</string>
+    <string name="delete">Poista</string>
+    <string name="deleted">Tietosi on poistettu. Seuraavalla kerralla aloitat uutena pelaajana.</string>
+    <string name="close_game">Sulje peli</string>
+    <string name="back">Takaisin</string>
     <string name="unknown_code">Koodilla ei löydy selliosastoa</string>
     <string name="name_taken">Nimi on jo käytössä</string>
     <string name="block_full">Selliosasto on täynnä</string>

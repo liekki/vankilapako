@@ -32,6 +32,15 @@ class GameModelTest {
         assertEquals(52, ui.state?.cardsLeft)
     }
 
+    @Test fun `a deleted player isn't replaced while paused`() = runTest {
+        startGame()
+        tokens.token = null
+        model.paused = true
+        model.refresh()
+        assertEquals(0, api.playersCreated)
+        assertEquals(Phase.Ready, ui.phase)
+    }
+
     @Test fun `correct guess`() = runTest {
         startGame()
         api.guessAnswers += Result.success(example("guess-correct"))

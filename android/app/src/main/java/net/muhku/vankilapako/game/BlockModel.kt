@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What the cell block dialog is showing. */
+/** What the dialog is showing: the cell block, or the privacy page behind it. */
 sealed interface BlockStep {
     /** Join with a code or create a block. */
     data object Start : BlockStep
@@ -14,6 +14,11 @@ sealed interface BlockStep {
     /** Asks for a name. Without a target, a new block is created. */
     data class Name(val target: Target?) : BlockStep
     data class Members(val confirmingLeave: Boolean = false) : BlockStep
+
+    data class Privacy(val confirmingDelete: Boolean = false) : BlockStep
+
+    /** The player is gone from the server. Leaving this closes the game. */
+    data object Deleted : BlockStep
 
     data class Target(val code: String, val blockName: String)
 }
@@ -38,6 +43,11 @@ class BlockModel(
     private val tokens: TokenStore,
     /** Called after joining or creating a block, which may have changed today's deck. */
     private val onEntered: suspend () -> Unit = {},
+    /** Called with true before the player is deleted, and with false if that failed. */
+    private val onDeleting: (Boolean) -> Unit = {},
+    private val onDeleted: () -> Unit = {},
+    /** Closes the game after a deletion. The next start makes a new player. */
+    private val onExit: () -> Unit = {},
 ) {
     private val mutableUi = MutableStateFlow(BlockUi())
     val ui: StateFlow<BlockUi> = mutableUi.asStateFlow()
@@ -61,12 +71,21 @@ class BlockModel(
         refresh()
     }
 
-    fun close() = mutableUi.update { it.copy(step = null, problem = null) }
+    fun close() {
+        if (ui.value.step == BlockStep.Deleted) return onExit()
+        mutableUi.update { it.copy(step = null, problem = null) }
+    }
 
     fun back() {
+        if (ui.value.step == BlockStep.Deleted) return onExit()
         val previous = when (val step = ui.value.step) {
             is BlockStep.Name -> BlockStep.Start
             is BlockStep.Members -> if (step.confirmingLeave) BlockStep.Members() else null
+            is BlockStep.Privacy -> when {
+                step.confirmingDelete -> BlockStep.Privacy()
+                ui.value.block == null -> BlockStep.Start
+                else -> BlockStep.Members()
+            }
             else -> null
         }
         mutableUi.update { it.copy(step = previous, problem = null) }
@@ -105,9 +124,36 @@ class BlockModel(
         mutableUi.update { it.copy(block = null, step = null) }
     }
 
+    fun openPrivacy() = mutableUi.update { it.copy(step = BlockStep.Privacy(), problem = null) }
+
+    fun askToDelete() = mutableUi.update { it.copy(step = BlockStep.Privacy(confirmingDelete = true), problem = null) }
+
+    /** Erases the player from the server and this phone. */
+    suspend fun deletePlayer() {
+        if (ui.value.busy) return
+        onDeleting(true)
+        var deleted = false
+        try {
+            deleted = request { token ->
+                try {
+                    api.deletePlayer(token)
+                } catch (_: ApiException.Unauthorized) {
+                    // An earlier request got through after all.
+                }
+                tokens.clear()
+            } != null
+        } finally {
+            if (!deleted) onDeleting(false)
+        }
+        if (!deleted) return
+        onDeleted()
+        mutableUi.update { it.copy(block = null, step = BlockStep.Deleted) }
+    }
+
     private fun show(block: Block?) = mutableUi.update { ui ->
         val step = when (ui.step) {
             null -> null
+            is BlockStep.Privacy, BlockStep.Deleted -> ui.step
             is BlockStep.Members -> if (block == null) BlockStep.Start else ui.step
             else -> if (block == null) ui.step else BlockStep.Members()
         }

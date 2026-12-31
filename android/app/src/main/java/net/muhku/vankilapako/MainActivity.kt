@@ -73,10 +73,16 @@ class MainActivity : ComponentActivity(), Choreographer.FrameCallback {
             val api = ApiClient(BuildConfig.BASE_URL)
             val tokens = KeystoreTokenStore(applicationContext)
             val model = GameModel(api, tokens, scene, ::vibrate)
-            val blocks = BlockModel(api, tokens, onEntered = {
-                enteredBlock = true
-                model.refresh()
-            })
+            val blocks = BlockModel(
+                api, tokens,
+                onEntered = {
+                    enteredBlock = true
+                    model.refresh()
+                },
+                onDeleting = { model.paused = it },
+                onDeleted = { push?.forget() },
+                onExit = ::finishAndRemoveTask,
+            )
             val push = PushModel(api, tokens, FirebasePhone(applicationContext), PreferencesPushChoice(applicationContext))
             this@MainActivity.push = push
             this@MainActivity.model = model

@@ -46,6 +46,13 @@ class ApiClient(private val baseUrl: String) : Api, BlockApi, PushApi {
     }
 
     @Serializable
+    private data class Deletion(val deleted: Boolean)
+
+    override suspend fun deletePlayer(token: String) {
+        send(Deletion.serializer(), "DELETE", "/v1/player", token)
+    }
+
+    @Serializable
     private data class PushAddress(val platform: String, val token: String)
 
     override suspend fun turnPushOn(address: String, token: String) {

@@ -81,6 +81,9 @@ class PushModel(
         mutableUi.update { it.copy(on = isOn()) }
     }
 
+    /** The player was deleted, so the next one is asked again. */
+    fun forget() = choose(PushChoice.UNASKED)
+
     private suspend fun turnOn() = request(PushChoice.ON) { register() }
 
     private suspend fun register() = api.turnPushOn(phone.address(), token())

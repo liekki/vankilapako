@@ -95,7 +95,7 @@ fun GameScreen(model: GameModel?, blocks: BlockModel?, push: PushModel?, surface
                 Overlay(ui, model, blocks, push, scope, togglePush)
             }
             BlockDialog(blocks, scope)
-            if (BuildConfig.DEBUG) {
+            if (BuildConfig.SHOW_RESET) {
                 ResetButton(ui.phase.canReset, Modifier.align(Alignment.TopEnd)) { scope.launch { model.reset() } }
             }
         }

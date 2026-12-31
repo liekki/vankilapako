@@ -1,6 +1,8 @@
 package net.muhku.vankilapako.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +52,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import net.muhku.vankilapako.BuildConfig
 import net.muhku.vankilapako.R
 import net.muhku.vankilapako.game.Block
 import net.muhku.vankilapako.game.BlockInput
@@ -93,6 +96,11 @@ fun BlockDialog(blocks: BlockModel, scope: CoroutineScope) {
                 when (step) {
                     BlockStep.Start -> Start(ui, blocks, scope)
                     is BlockStep.Name -> Name(step, ui, blocks, scope)
+                    is BlockStep.Privacy -> Privacy(step.confirmingDelete, ui, blocks, scope)
+                    BlockStep.Deleted -> {
+                        BasicText(stringResource(R.string.deleted), style = pixelStyle(28).copy(textAlign = TextAlign.Center))
+                        DialogButton(R.string.close_game, Colors.steel, true, blocks::close)
+                    }
                     is BlockStep.Members -> ui.block?.let { Members(it, step.confirmingLeave, ui, blocks, scope) }
                 }
             }
@@ -113,8 +121,33 @@ private fun ColumnScope.Start(ui: BlockUi, blocks: BlockModel, scope: CoroutineS
         DialogButton(R.string.next, Colors.correct, !ui.busy && BlockInput.code(ui.code) != null, submit)
         BasicText(stringResource(R.string.or), style = pixelStyle(22))
         DialogButton(R.string.create_block, Colors.steel, !ui.busy, blocks::startCreating)
-        TextButton(R.string.close, true, blocks::close)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            TextButton(R.string.privacy, !ui.busy, blocks::openPrivacy)
+            TextButton(R.string.close, true, blocks::close)
+        }
     }
+}
+
+@Composable
+private fun Privacy(confirming: Boolean, ui: BlockUi, blocks: BlockModel, scope: CoroutineScope) {
+    Heading(stringResource(R.string.privacy))
+    if (confirming) {
+        BasicText(stringResource(R.string.confirm_delete), style = pixelStyle(24).copy(textAlign = TextAlign.Center))
+        Problem(ui.problem)
+        DialogButton(R.string.delete, Colors.cardRed, !ui.busy) { scope.launch { blocks.deletePlayer() } }
+        DialogButton(R.string.cancel, Colors.steel, !ui.busy, blocks::back)
+        return
+    }
+    val context = LocalContext.current
+    DialogButton(R.string.privacy_policy, Colors.steel, true) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + "/tietosuoja")))
+        } catch (_: ActivityNotFoundException) {
+            // A phone without a browser.
+        }
+    }
+    DialogButton(R.string.delete_data, Colors.cardRed, true, blocks::askToDelete)
+    TextButton(R.string.back, true, blocks::back)
 }
 
 @Composable
@@ -162,6 +195,7 @@ private fun ColumnScope.Members(block: Block, confirming: Boolean, ui: BlockUi, 
     }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         TextButton(R.string.leave_block, true, blocks::askToLeave)
+        TextButton(R.string.privacy, true, blocks::openPrivacy)
         TextButton(R.string.close, true, blocks::close)
     }
 }

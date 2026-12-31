@@ -57,6 +57,9 @@ class GameModel(
     private val mutableUi = MutableStateFlow(GameUi())
     val ui: StateFlow<GameUi> = mutableUi.asStateFlow()
 
+    /** While true, the server isn't asked for the game, so that a deleted player isn't replaced by a new one. */
+    var paused = false
+
     private var phase
         get() = ui.value.phase
         set(value) = mutableUi.update { it.copy(phase = value) }
@@ -179,10 +182,12 @@ class GameModel(
         mutableUi.update { it.copy(state = state, countdown = Countdown(state, now())) }
 
     private suspend fun fetchToday(): GameState {
+        check(!paused)
         tokens.load()?.let { token ->
             try {
                 return api.today(token)
             } catch (_: ApiException.Unauthorized) {
+                check(!paused)
                 tokens.clear() // The server doesn't know this player, so start as a new one.
             }
         }

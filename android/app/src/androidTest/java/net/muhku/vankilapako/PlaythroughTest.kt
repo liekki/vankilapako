@@ -32,7 +32,12 @@ class PlaythroughTest {
     }
 
     private fun snapshot(name: String) {
-        device.takeScreenshot(File(context.getExternalFilesDir(null), "$name.png"))
+        // Taking one can fail while the screen is busy.
+        repeat(5) {
+            if (device.takeScreenshot(File(context.getExternalFilesDir(null), "$name.png"))) return
+            SystemClock.sleep(200)
+        }
+        throw AssertionError("No screenshot $name")
     }
 
     private fun find(tag: String, seconds: Int = 15) =
@@ -171,6 +176,32 @@ class PlaythroughTest {
         waitForTurn()
         waitFor("the block after a restart", "openBlock") { it.text.startsWith("SELLIOSASTO ") }
         snapshot("16-in-a-block")
+    }
+
+    @Test fun deletion() {
+        launch()
+        waitForTurn()
+        guess("red")
+        waitForStreak(1)
+        waitForTurn()
+        val before = KeystoreTokenStore(context).load()
+        find("openBlock").click()
+        tapText("Tietosuoja")
+        see("Lue tietosuojaseloste")
+        snapshot("17-privacy")
+        tapText("Poista tietoni")
+        see("Peruuta")
+        snapshot("18-delete")
+        tapText("Poista")
+        see("Sulje peli")
+        assertNull(KeystoreTokenStore(context).load())
+        snapshot("19-deleted")
+        tapText("Sulje peli")
+        assertTrue(device.wait(Until.gone(By.pkg(context.packageName)), 10_000))
+        launch()
+        waitForTurn()
+        waitForStreak(0)
+        assertTrue(KeystoreTokenStore(context).load() != before)
     }
 
     @Test fun offline() {

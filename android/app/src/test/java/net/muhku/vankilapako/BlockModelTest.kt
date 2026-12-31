@@ -42,12 +42,17 @@ private class FakeBlockApi : BlockApi {
     override suspend fun createBlock(name: String, token: String) = answer("create $name") as Block
     override suspend fun joinBlock(code: String, name: String, token: String) = answer("join $code $name") as Block
     override suspend fun leaveBlock(token: String) { answer("leave") }
+    override suspend fun deletePlayer(token: String) { answer("delete") }
 }
 
 class BlockModelTest {
     private val api = FakeBlockApi()
     private var entered = 0
-    private val model = BlockModel(api, FakeTokens("token")) { entered++ }
+    private val tokens = FakeTokens("token")
+    private val events = mutableListOf<String>()
+    private val model = BlockModel(
+        api, tokens, { entered++ }, { events += "deleting $it" }, { events += "deleted" }, { events += "exit" },
+    )
     private val ui get() = model.ui.value
     private val block = example<BlockAnswer>("block").block!!
 
@@ -149,6 +154,49 @@ class BlockModelTest {
         assertNull(ui.block)
         assertNull(ui.step)
         assertEquals(true, ui.known)
+    }
+
+    @Test fun `deleting asks first and then closes the game`() = runTest {
+        openWith(block)
+        model.openPrivacy()
+        model.askToDelete()
+        model.back()
+        assertEquals(BlockStep.Privacy(), ui.step)
+        model.back()
+        assertEquals(BlockStep.Members(), ui.step)
+        model.openPrivacy()
+        model.askToDelete()
+        answer(ApiException.Unavailable(), Unit)
+        model.deletePlayer()
+        assertEquals(BlockProblem.OFFLINE, ui.problem)
+        assertEquals("token", tokens.token)
+        assertEquals(listOf("deleting true", "deleting false"), events)
+        events.clear()
+        model.deletePlayer()
+        assertNull(tokens.token)
+        assertNull(ui.block)
+        assertEquals(BlockStep.Deleted, ui.step)
+        model.refresh()
+        assertEquals(BlockStep.Deleted, ui.step)
+        model.back()
+        assertEquals(listOf("deleting true", "deleted", "exit"), events)
+    }
+
+    @Test fun `deleting a player who is already gone succeeds`() = runTest {
+        openWith(null)
+        model.openPrivacy()
+        answer(ApiException.Unauthorized())
+        model.deletePlayer()
+        assertEquals(BlockStep.Deleted, ui.step)
+        assertNull(tokens.token)
+    }
+
+    @Test fun `a late answer doesn't close the privacy page`() = runTest {
+        openWith(null)
+        model.openPrivacy()
+        answer(block)
+        model.refresh()
+        assertEquals(BlockStep.Privacy(), ui.step)
     }
 
     @Test fun `an answer from before a change is ignored`() = runTest {
