@@ -91,6 +91,83 @@ final class PlaythroughTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["streak"].label, "Putki 2/10", "Restarting keeps the game")
     }
 
+    /// Deck: twelve cards, the first one red.
+    func testCellBlock() async throws {
+        app.launch()
+        waitForTurn()
+        app.buttons["openBlock"].tap()
+        XCTAssertTrue(app.buttons["Perusta oma selliosasto"].waitForExistence(timeout: 5))
+        snapshot("11-join-or-create")
+        app.buttons["Perusta oma selliosasto"].tap()
+        type("aino", into: "name")
+        snapshot("12-name")
+        app.buttons["Valmis"].tap()
+        see("Aino (sinä)")
+        let code = app.staticTexts["blockCode"].label
+
+        let mate = try await post("players", nil, [:])["token"] as! String
+        _ = try await post("blocks/join", mate, ["code": code, "name": "Väinö"])
+        app.buttons["Sulje"].tap()
+        app.buttons["openBlock"].tap()
+        see("Väinö")
+        snapshot("13-cell-block")
+
+        app.buttons["Poistu selliosastosta"].tap()
+        see("Haluatko varmasti poistua?")
+        snapshot("14-leave")
+        app.buttons["Poistu"].tap()
+        XCTAssertTrue(app.buttons["Liity selliosastoon"].waitForExistence(timeout: 5))
+
+        app.buttons["openBlock"].tap()
+        type("222222", into: "code")
+        app.buttons["Jatka"].tap()
+        see("Koodilla ei löydy selliosastoa")
+        type(code.lowercased(), into: "code")
+        app.buttons["Jatka"].tap()
+        see("Mikä on nimesi?")
+        type("väinö", into: "name")
+        app.buttons["Valmis"].tap()
+        see("Nimi on jo käytössä")
+        snapshot("15-name-taken")
+        type("Aino", into: "name")
+        app.buttons["Valmis"].tap()
+        see("Aino (sinä)")
+        app.buttons["Sulje"].tap()
+        waitForTurn()
+        app.buttons["red"].tap()
+        XCTAssertTrue(app.staticTexts["message"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        waitForTurn()
+        XCTAssertEqual(app.staticTexts["streak"].label, "Putki 1/10")
+        let named = NSPredicate(format: "label BEGINSWITH 'SELLIOSASTO '")
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: named, object: app.buttons["openBlock"])], timeout: 5)
+        snapshot("16-in-a-block")
+    }
+
+    private func see(_ text: String) {
+        let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 10), "No \(text) on screen")
+    }
+
+    /// Replaces what the field holds.
+    private func type(_ text: String, into id: String) {
+        let field = app.textFields[id]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        let old = field.value as? String ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
+    }
+
+    private func post(_ path: String, _ token: String?, _ body: [String: String]) async throws -> [String: Any] {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:5055/v1/\(path)")!)
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(body)
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, _) = try await URLSession(configuration: .ephemeral).data(for: request)
+        return try JSONSerialization.jsonObject(with: data) as! [String: Any]
+    }
+
     private func serverAnswers() async -> Bool {
         let url = URL(string: "http://127.0.0.1:5055/healthz")!
         return (try? await URLSession(configuration: .ephemeral).data(from: url)) != nil
