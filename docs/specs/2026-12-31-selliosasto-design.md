@@ -33,6 +33,7 @@ join links, history, changing your name without leaving, and being in several bl
   no vowels, so codes don't spell words. Input ignores case, spaces and hyphens.
 - **Deck:** the block's deck for a date is dealt when a member first needs it.
   - Joining or creating with no guess made today switches today's game to the block's deck at once.
+  - Creating after a guess makes the creator's deck the block's deck for today. Their game goes on where it was.
   - Joining after a guess leaves today's game alone. The shared deck starts the next day.
   - Leaving leaves today's game alone, even if untouched. The next day's deck is the player's own.
 - When the last member leaves, the block is deleted, and its name and code become free.

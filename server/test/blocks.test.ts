@@ -92,6 +92,31 @@ test("someone who has guessed keeps their deck today and shares it from tomorrow
   }
 });
 
+test("a creator who has guessed shares their deck with those who haven't", async () => {
+  let now = NOW;
+  const s = await startServer({ now: () => now });
+  try {
+    const [aino, vaino, helmi] = [await s.newPlayer(), await s.newPlayer(), await s.newPlayer()];
+    const before = await cards(s, aino);
+    const others = await cards(s, helmi);
+    await s.today(vaino); // Väinö has an untouched deck of their own.
+    const { block } = (await create(s, aino, "Aino")).body;
+    assert.equal(block.members[0].status, "playing");
+    assert.equal((await s.today(aino)).body.nextIndex, 9, "no second try");
+    await enter(s, vaino, block.code, "Väinö");
+    await enter(s, helmi, block.code, "Helmi");
+    assert.deepEqual(await cards(s, vaino), before);
+    assert.deepEqual(await cards(s, helmi), others, "Helmi had guessed too");
+
+    now = new Date(NOW.getTime() + 24 * 3_600_000);
+    const tomorrow = await cards(s, aino, "2026-12-31");
+    assert.notDeepEqual(tomorrow, before);
+    assert.deepEqual(await cards(s, vaino, "2026-12-31"), tomorrow);
+  } finally {
+    await s.stop();
+  }
+});
+
 test("leaving keeps today's deck and gives an own one tomorrow", async () => {
   let now = NOW;
   const s = await startServer({ now: () => now });

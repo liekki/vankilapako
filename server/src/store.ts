@@ -179,8 +179,15 @@ export class Store {
   createBlock(playerId: number, name: string): Block | BlockError {
     return this.#transaction(() => {
       const now = this.#now();
+      const date = helsinkiDate(now);
       const id = this.#blocks.create(playerId, name, now);
-      return typeof id === "string" ? id : this.#enterBlock(playerId, id, helsinkiDate(now));
+      if (typeof id === "string") return id;
+      // A creator who has already guessed shares the deck they are playing.
+      const started = this.#db
+        .prepare("SELECT deck_id FROM games WHERE player_id = ? AND date = ? AND position > 0")
+        .get(playerId, date);
+      if (started) this.#blocks.setDeck(id, date, Number(started.deck_id));
+      return this.#enterBlock(playerId, id, date);
     });
   }
 
