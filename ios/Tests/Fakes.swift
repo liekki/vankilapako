@@ -50,7 +50,7 @@ final class FakeStage: Stage {
     func setUp(_ state: GameState) { calls.append("setUp") }
     func playIntro() async { calls.append("intro") }
     func skipIntro() {}
-    func drag(_ offset: Double) { calls.append("drag") }
+    func drag(_ offset: Double, rise: Double) { calls.append("drag") }
     func springBack() { calls.append("springBack") }
     func hang(_ color: CardColor) { calls.append("hang \(color)") }
     func flip(_ card: Card) async { calls.append("flip \(card.rank)") }

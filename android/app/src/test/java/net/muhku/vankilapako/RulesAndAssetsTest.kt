@@ -68,7 +68,12 @@ class RulesAndAssetsTest {
                 val card = Card(rank, suit)
                 assertNotNull(assets.cards.ranks[rank])
                 val ink = assets.cards.colors.getValue(card.color.name.lowercase())
-                assertEquals(PixelImage.rgb(ink), PixelImage.cardFace(card, assets.cards)[12, 17])
+                val face = PixelImage.cardFace(card, assets.cards)
+                assertEquals(PixelImage.rgb(ink), face[12, 17])
+                val paper = PixelImage.rgb(assets.cards.colors.getValue("paper"))
+                for (y in listOf(9, 10, 23, 24)) for (x in 0 until face.width) {
+                    assertEquals("The corners must not touch the middle", paper, face[x, y])
+                }
             }
         }
     }

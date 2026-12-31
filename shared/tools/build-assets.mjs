@@ -11,7 +11,7 @@ const box = (color, from, size) => ({ color, from, size });
 const part = (name, pivot, boxes, extra = {}) => ({ name, pivot, boxes, ...extra });
 
 const palette = Object.entries({
-  skin: "#e8a37c", skinDark: "#c97f5e", nose: "#dd7a62", white: "#f4efe1", ink: "#1b1a24",
+  skin: "#e8a37c", skinDark: "#c97f5e", skinLight: "#f2b793", nail: "#ffdcc4", nose: "#dd7a62", white: "#f4efe1", ink: "#1b1a24",
   navy: "#34508c", navyDark: "#22335f", black: "#23232e", gold: "#f0b93a", goldDark: "#b9822a",
   hair: "#6b3a22", hairDark: "#4a2717", tie: "#a33038", sweat: "#7fd6f5", mouth: "#5c1f2a",
   steel: "#7c8798", steelDark: "#525c6e", rust: "#93624a",
@@ -43,6 +43,10 @@ const jailor = {
     part("restingArm", [11, 10, 0], [
       box("navy", [0, -10, -3], [5, 11, 6]), box("gold", [0, -9, -3], [5, 1, 6]),
       box("skin", [0, -14, -3], [5, 4, 6]), box("skinDark", [2, -14, 2], [1, 2, 1]),
+    ], { parent: "body" }),
+    // The upper arm of the hand that holds the deck. The forearm is the "arm" model.
+    part("reachingArm", [-11, 10, 0], [
+      box("navy", [-5, -7, -3], [5, 8, 6]),
     ], { parent: "body" }),
     part("keys", [8, 0, 6], [
       box("gold", [-1, -4, 0], [4, 4, 1]), box("goldDark", [0, -4, 0], [1, 1, 1]),
@@ -84,29 +88,42 @@ const jailor = {
   ],
 };
 
-// Reaches along +z from the shoulder.
+// The forearm reaches along +z from the elbow to the wrist.
 const arm = {
   unit: 0.045,
   parts: [part("arm", [0, 0, 0], [
     box("navy", [-3, -3, -2], [6, 6, 20]), box("gold", [-3, -3, 15], [6, 6, 1]),
-    box("white", [-2, -2, 18], [4, 4, 1]), box("skin", [-2, -2, 19], [4, 4, 4]),
+    box("white", [-2, -2, 18], [4, 4, 1]), box("skin", [-2, -2, 19], [4, 4, 3]),
   ])],
 };
 
-// The deck's back rests on z = 0. "fingers" slide back as the deck gets thinner.
+// An open hand, palm up. The deck lies on it, with its back at z = 0 and its top towards +y (the wrist).
+// The fingers point along -y, towards the player. Only the fingertips and thumb rise above z = 0, by one
+// voxel and outside the deck, so that nothing is in the way of a card being pulled off.
+function finger(x, length) {
+  const base = -6;
+  const tip = base - length;
+  return [
+    box("skin", [x, tip + 3, -5], [4, length - 3, 5]), // up to the last joint
+    box("skinDark", [x, tip + 7, -1], [4, 1, 1]), // creases
+    box("skinDark", [x, base - 1, -1], [4, 1, 1]),
+    box("skin", [x, tip + 1, -5], [4, 3, 6]), box("skin", [x + 1, tip, -4], [2, 1, 5]), // the tip curls up
+    box("skinLight", [x + 1, tip + 2, 0], [2, 2, 1]),
+    box("nail", [x + 1, tip, -2], [2, 1, 3]),
+  ];
+}
 const hand = {
-  unit: 0.02,
-  parts: [
-    part("palm", [0, 0, 0], [
-      box("skin", [-6, -8, -5], [12, 13, 5]), box("skinDark", [-6, -8, -5], [12, 1, 5]),
-    ]),
-    part("fingers", [0, 0, 0], [
-      ...[4, 1, -2, -5].flatMap((y) => [
-        box("skin", [6, y, -5], [2, 2, 11]), box("skin", [4, y, 5], [3, 2, 2]), box("skinDark", [4, y, 6], [1, 2, 1]),
-      ]),
-      box("skin", [-8, -5, -5], [2, 4, 11]), box("skin", [-8, -4, 5], [5, 3, 2]), box("skinDark", [-4, -4, 6], [1, 3, 1]),
-    ]),
-  ],
+  unit: 0.015,
+  parts: [part("hand", [0, 0, 0], [
+    box("skin", [-9, -7, -6], [19, 17, 6]), box("skin", [-8, 10, -6], [16, 2, 6]), box("skin", [-6, 12, -6], [12, 5, 6]),
+    box("skin", [-10, -5, -5], [1, 13, 4]), box("skin", [10, -5, -5], [1, 13, 4]),
+    box("skinLight", [-9, -2, -1], [3, 9, 1]), box("skinLight", [8, 0, -1], [2, 7, 1]), // the pads of the palm
+    ...finger(-9, 10), ...finger(-4, 12), ...finger(1, 11), ...finger(6, 8),
+    // The thumb, out to the side.
+    box("skin", [-13, 0, -5], [4, 7, 5]), box("skin", [-16, -3, -5], [5, 7, 5]), box("skin", [-18, -6, -5], [5, 6, 6]),
+    box("skin", [-18, -7, -4], [4, 1, 5]), box("skinDark", [-14, -1, -1], [1, 3, 1]),
+    box("skinLight", [-17, -5, 0], [3, 3, 1]), box("nail", [-18, -7, -2], [3, 1, 3]),
+  ])],
 };
 
 // --- Cell -------------------------------------------------------------------
@@ -372,8 +389,10 @@ const scene = {
     jailor: [0, 0, -0.35], door: [-0.8, 0, 0.5], bars: [0, 0, 0.5], backWall: [0, 0, -1.79],
     exitDoor: [-0.55, 0, -1.77], room: [0, 0, 0], lamp: [0.55, 2.8, 0.15], outside: [0, 0, -5],
   },
-  shoulder: [-0.45, 1.05, -0.3],
-  hand: { position: [0, 1.1, 0.72], tilt: -20 },
+  elbow: [-0.6, 0.86, -0.33],
+  // tilt: how far the open hand leans back; revealTilt: the same for a card turned over in front of it
+  // wrist: where the arm meets the hand, from the hand's position
+  hand: { position: [0, 1.1, 0.72], tilt: -56, revealTilt: -20, wrist: [0, 0.2, -0.045] },
   discard: [0, 0.715, 0.8],
   card: { width: 0.22, height: 0.3117, thickness: 0.0018 },
   excitement: [],

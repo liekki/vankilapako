@@ -57,9 +57,14 @@ struct VoxelEntities {
         material.specular = 0.0
         return material
     }
+
+    /// The edges of a card, and its face until it is known.
+    static func paper(_ art: CardArt) throws -> PhysicallyBasedMaterial {
+        litMaterial(try texture(PixelImage(width: 1, height: 1, hex: art.colors["edge"]!)))
+    }
 }
 
-/// A card, or a stack of them. The back faces +z and the face, once known, faces -z.
+/// A stack of cards. The back faces +z and the face, once known, faces -z.
 @MainActor
 final class CardEntity {
     let root = Entity()
@@ -71,7 +76,7 @@ final class CardEntity {
 
     init(size: SceneLayout.CardSize, art: CardArt, back backTexture: MaterialParameters.Texture) throws {
         self.size = size
-        paper = VoxelEntities.litMaterial(try VoxelEntities.texture(PixelImage(width: 1, height: 1, hex: art.colors["edge"]!)))
+        paper = try VoxelEntities.paper(art)
         edges = ModelEntity(mesh: .generateBox(width: size.width, height: size.height, depth: 1), materials: [paper])
         back = ModelEntity(mesh: .generatePlane(width: size.width, height: size.height), materials: [VoxelEntities.litMaterial(backTexture)])
         face = ModelEntity(mesh: .generatePlane(width: size.width, height: size.height), materials: [paper])

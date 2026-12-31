@@ -8,7 +8,8 @@ protocol Stage: AnyObject {
     func setUp(_ state: GameState)
     func playIntro() async
     func skipIntro()
-    func drag(_ offset: Double)
+    /// Moves the card with the finger, right and up. Distances are fractions of the screen width.
+    func drag(_ offset: Double, rise: Double)
     func springBack()
     func hang(_ color: CardColor)
     func flip(_ card: Card) async
@@ -79,11 +80,11 @@ final class GameModel {
         if phase == .intro { stage.skipIntro() }
     }
 
-    func drag(_ offset: Double) {
+    func drag(_ offset: Double, rise: Double = 0) {
         guard phase == .ready else { return }
         dragOffset = offset
         message = nil
-        stage.drag(offset)
+        stage.drag(offset, rise: rise)
     }
 
     func release(offset: Double, velocity: Double) async {

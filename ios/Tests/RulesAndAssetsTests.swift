@@ -63,6 +63,12 @@ final class RulesAndAssetsTests: XCTestCase {
                 let ink = PixelImage.rgb(art.colors[card.color.rawValue]!)
                 XCTAssertNotNil(art.ranks[rank])
                 XCTAssertEqual(face.pixel(12, 17), [ink.0, ink.1, ink.2])
+                let paper = PixelImage.rgb(art.colors["paper"]!)
+                for y in [9, 10, 23, 24] {
+                    for x in 0..<face.width {
+                        XCTAssertEqual(face.pixel(x, y), [paper.0, paper.1, paper.2], "The corners must not touch the middle")
+                    }
+                }
             }
         }
     }

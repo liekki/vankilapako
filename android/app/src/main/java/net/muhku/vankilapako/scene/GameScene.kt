@@ -38,10 +38,9 @@ class GameScene private constructor(
     private val jailor = Node()
     private val jailorParts: Map<String, Node>
     private val reach = Node() // the arm, hand and deck, which move together
-    private val fingers: Node
     private val grip = Node() // tilted so that cards face the player
     private val deck: CardNode
-    private val card: CardNode
+    private val card: FlexibleCard
     private val pile: CardNode
     private val door = Node()
     private val exitDoor = Node()
@@ -62,9 +61,9 @@ class GameScene private constructor(
     private var daylightLevel = 0f
     /** How far the camera has moved from "play" to "close". */
     private var creep = 0f
-    private var cardAtRest = true
-    private var hanging = false
-    private var hangPose = Pose()
+    /** The top card moves by itself, on the deck or in the player's hand, until an animation takes it over. */
+    private var cardIsFree = true
+    private val motion = CardMotion()
     private var mood = Mood.NEUTRAL
     private var deckCount = 0
     private var nextBlink = 2f
@@ -95,20 +94,21 @@ class GameScene private constructor(
         for (node in listOf(jailor, door, exitDoor, lamp)) renderer.root.add(node)
         for (name in listOf("bars", "backWall", "room", "outside")) build(name, renderer.root.add(Node()))
 
-        // The arm points from the shoulder to the hand.
-        val shoulder = Vec3(layout.shoulder)
+        // The arm points from the elbow to the wrist.
+        val elbow = Vec3(layout.elbow)
         val handPosition = Vec3(layout.hand.position)
         val arm = reach.add(Node())
         build("arm", arm)
-        arm.pose = Pose(shoulder, Quat.between(Vec3.Z, (handPosition - shoulder).normalized()))
         grip.pose = Pose(handPosition, Quat.turn(radians(layout.hand.tilt), Vec3.X))
-        fingers = build("hand", grip.add(Node())).getValue("fingers")
+        val wrist = handPosition + grip.pose.rotation.rotate(Vec3(layout.hand.wrist))
+        arm.pose = Pose(elbow, Quat.between(Vec3.Z, (wrist - elbow).normalized()))
+        build("hand", grip.add(Node()))
         reach.add(grip)
         renderer.root.add(reach)
 
         val back = renderer.texture(PixelImage.cardBack(art))
         deck = CardNode(renderer, layout.card, art, back)
-        card = CardNode(renderer, layout.card, art, back)
+        card = FlexibleCard(renderer, layout.card, art, back)
         pile = CardNode(renderer, layout.card, art, back)
         grip.add(deck.root)
         renderer.root.add(card.root)
@@ -161,9 +161,12 @@ class GameScene private constructor(
             val position = sweat.pose.position
             sweat.pose = Pose(position.copy(y = (9 - 3 * (time * 0.7f % 1)) * JAILOR_UNIT))
         }
-        if (cardAtRest) card.root.pose = deckTop
-        if (hanging) {
-            card.root.pose = hangPose.copy(position = hangPose.position + Vec3.Y * (0.006f * sin(time * 5)))
+        if (cardIsFree) {
+            motion.calm = reduceMotion()
+            motion.tick(delta)
+            if (motion.isSettled) motion.reset()
+            card.root.pose = heldPose
+            card.bend = motion.bend
         }
         val shake = excitement.cameraOffset
         val creepTarget = (cameraTarget("close") - cameraTarget("play")) * creep
@@ -189,7 +192,6 @@ class GameScene private constructor(
 
     override fun setUp(state: GameState) {
         animator.cancelAll()
-        hanging = false
         creep = 0f
         excitement.set(if (state.status == GameStatus.PLAYING) state.streak else 0)
         setVeil(0f)
@@ -220,47 +222,30 @@ class GameScene private constructor(
         animator.finish("camera")
     }
 
-    override fun drag(offset: Float) {
-        animator.cancel("card")
-        cardAtRest = false
-        card.root.pose = dragPose(offset)
-    }
+    override fun drag(offset: Float, rise: Float) = motion.hold(offset, rise)
 
-    override fun springBack() {
-        animator.cancel("card") // Ends an unfinished hang, which would otherwise start hovering.
-        hanging = false
-        val from = card.root.pose
-        animator.start("card", 0.3f, Ease.OVERSHOOT, { cardAtRest = !hanging }) { card.root.pose = Pose.mix(from, deckTop, it) }
-    }
+    override fun springBack() = motion.letGo()
 
-    override fun hang(color: CardColor) {
-        cardAtRest = false
-        val from = card.root.pose
-        val dragged = dragPose(if (color == CardColor.RED) -0.3f else 0.3f)
-        val pose = dragged.copy(position = dragged.position + Vec3(0f, 0.03f, 0.05f))
-        hangPose = pose
-        animator.start("card", 0.18f, Ease.DECELERATE, { hanging = true }) { card.root.pose = Pose.mix(from, pose, it) }
-    }
+    override fun hang(color: CardColor) = motion.wait(if (color == CardColor.RED) -1f else 1f)
 
     override suspend fun flip(shown: Card) {
-        animator.finish("card")
-        cardAtRest = false
         // The card hovers a little longer when there is more to lose.
         if (excitement.suspense > 0) animator.wait("suspense", excitement.suspense)
-        hanging = false
+        cardIsFree = false
         card.setFace(faceTexture(shown))
         val from = card.root.pose
-        val grip = grip.pose.rotation
-        val middle = Pose(deckTop.position + Vec3(0f, 0.05f, 0.22f), grip * Quat.turn(HALF_TURN, Vec3.Y))
+        val bend = card.bend
+        // It goes on turning the way it was already curling.
+        val turn = -motion.side * HALF_TURN
+        val facing = Quat.turn(radians(layout.hand.revealTilt), Vec3.X)
+        val half = facing * Quat.turn(turn / 2, Vec3.Y)
+        val end = facing * Quat.turn(turn, Vec3.Y)
+        val middle = deckTop.position + Vec3(0f, 0.05f, 0.22f)
         // Turn in two halves so the card always rotates the same way.
-        val half = grip * Quat.turn(HALF_TURN / 2, Vec3.Y)
         animator.run("card", 0.42f) { t ->
-            val rotation = if (t < 0.5f) {
-                Quat.slerp(from.rotation, half, t * 2)
-            } else {
-                Quat.slerp(half, middle.rotation, t * 2 - 1)
-            }
-            card.root.pose = Pose(Vec3.mix(from.position, middle.position, t), rotation)
+            val rotation = if (t < 0.5f) Quat.slerp(from.rotation, half, t * 2) else Quat.slerp(half, end, t * 2 - 1)
+            card.root.pose = Pose(Vec3.mix(from.position, middle, t), rotation)
+            card.bend = bend * (1 - t)
         }
     }
 
@@ -371,12 +356,12 @@ class GameScene private constructor(
     private fun setDeck(count: Int) {
         deckCount = count
         deck.setCount(count - 1)
-        fingers.pose = Pose(Vec3.Z * ((count - 52) * layout.card.thickness))
         card.setFace(null)
-        card.setCount(1)
         card.root.enabled = count > 0
+        motion.reset()
+        card.bend = 0f
         card.root.pose = deckTop
-        cardAtRest = true
+        cardIsFree = true
     }
 
     /** Turned face up, a stack grows downwards, so it is raised to stand on the hatch. */
@@ -388,17 +373,22 @@ class GameScene private constructor(
         pile.root.pose = Pose(pileTop(state.nextIndex), FACE_UP)
     }
 
-    /** Where the card is when dragged by a fraction of the screen's width. */
-    private fun dragPose(offset: Float): Pose {
-        val top = deckTop
-        val toCamera = eye - top.position
-        val screenWidth = 2 * toCamera.length * tan(radians(layout.fieldOfView) / 2) * renderer.aspectRatio
-        val lift = (abs(offset) * 12).coerceAtMost(1f)
-        return Pose(
-            top.position + Vec3.X * (offset * screenWidth) + toCamera.normalized() * (0.07f * lift),
-            grip.pose.rotation * Quat.turn(-offset * 0.6f, Vec3.Z),
-        )
-    }
+    /** Where the top card is while it moves by itself. */
+    private val heldPose: Pose
+        get() {
+            val top = deckTop
+            val toCamera = eye - top.position
+            val screenWidth = 2 * toCamera.length * tan(radians(layout.fieldOfView) / 2) * renderer.aspectRatio
+            val hover = if (motion.goal == CardMotion.Goal.WAITING && !reduceMotion()) 0.006f * sin(time * 5) else 0f
+            // As it leaves the hand it turns a little towards the player, with the leading edge in front.
+            val facing = Quat.turn(0.25f * motion.lift.coerceAtMost(1f), Vec3.X)
+            val turned = Quat.turn(-0.4f * motion.bend, Vec3.Y)
+            return Pose(
+                top.position + Vec3(motion.x * screenWidth, motion.y * screenWidth + hover, 0f) +
+                    toCamera.normalized() * (0.12f * motion.lift),
+                top.rotation * facing * Quat.turn(-motion.lean, Vec3.Z) * turned,
+            )
+        }
 
     private fun faceTexture(card: Card) = faceTextures.getOrPut(card) { renderer.texture(PixelImage.cardFace(card, art)) }
 

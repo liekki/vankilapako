@@ -12,7 +12,8 @@ interface Stage {
     fun setUp(state: GameState)
     suspend fun playIntro()
     fun skipIntro()
-    fun drag(offset: Float)
+    /** Moves the card with the finger, right and up. Distances are fractions of the screen width. */
+    fun drag(offset: Float, rise: Float)
     fun springBack()
     fun hang(color: CardColor)
     suspend fun flip(shown: Card)
@@ -85,10 +86,10 @@ class GameModel(
         if (phase == Phase.Intro) stage.skipIntro()
     }
 
-    fun drag(offset: Float) {
+    fun drag(offset: Float, rise: Float = 0f) {
         if (phase != Phase.Ready) return
         mutableUi.update { it.copy(dragOffset = offset, message = null) }
-        stage.drag(offset)
+        stage.drag(offset, rise)
     }
 
     suspend fun release(offset: Float, velocity: Float) {

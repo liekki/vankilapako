@@ -38,9 +38,11 @@ class PixelImage(val width: Int, val height: Int, hex: String) {
         fun cardFace(card: Card, art: CardArt): PixelImage {
             val image = PixelImage(art.width, art.height, art.colors.getValue("paper"))
             val ink = art.colors.getValue(card.color.name.lowercase())
+            val rank = art.ranks[card.rank].orEmpty()
             for (rotated in listOf(false, true)) {
-                image.draw(art.ranks[card.rank].orEmpty(), 2, 2, ink, rotated)
-                image.draw(art.suitsSmall.getValue(card.suit.key), 2, 10, ink, rotated)
+                image.draw(rank, 2, 2, ink, rotated)
+                // Beside the rank, so that the large suit has the middle to itself.
+                image.draw(art.suitsSmall.getValue(card.suit.key), (rank.firstOrNull()?.length ?: 0) + 3, 3, ink, rotated)
             }
             image.draw(art.suitsLarge.getValue(card.suit.key), (art.width - 13) / 2, (art.height - 12) / 2, ink)
             return image

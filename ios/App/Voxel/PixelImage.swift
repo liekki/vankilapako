@@ -66,7 +66,8 @@ struct PixelImage {
         let large = art.suitsLarge[card.suit.rawValue]!
         for rotated in [false, true] {
             image.draw(rank, x: 2, y: 2, hex: ink, rotated: rotated)
-            image.draw(small, x: 2, y: 10, hex: ink, rotated: rotated)
+            // Beside the rank, so that the large suit has the middle to itself.
+            image.draw(small, x: (rank.first?.count ?? 0) + 3, y: 3, hex: ink, rotated: rotated)
         }
         image.draw(large, x: (art.width - 13) / 2, y: (art.height - 12) / 2, hex: ink)
         return image

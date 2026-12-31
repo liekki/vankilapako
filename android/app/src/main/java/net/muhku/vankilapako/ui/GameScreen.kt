@@ -7,7 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -108,12 +109,13 @@ private fun Modifier.swipes(model: GameModel, scope: CoroutineScope) = pointerIn
             change.consume()
             offset = over
         } ?: return@awaitEachGesture
-        model.drag(offset / size.width)
-        horizontalDrag(start.id) { change ->
+        fun follow(change: PointerInputChange) = model.drag(offset / size.width, (down.position.y - change.position.y) / size.width)
+        follow(start)
+        drag(start.id) { change ->
             velocity.addPointerInputChange(change)
             offset += change.positionChange().x
             change.consume()
-            model.drag(offset / size.width)
+            follow(change)
         }
         val speed = velocity.calculateVelocity().x / size.width
         scope.launch { model.release(offset / size.width, speed) }

@@ -36,7 +36,7 @@ data class SceneLayout(
     val fieldOfView: Float,
     val cameras: Map<String, CameraPlace>,
     val placements: Map<String, List<Float>>,
-    val shoulder: List<Float>,
+    val elbow: List<Float>,
     val hand: HandPlace,
     val discard: List<Float>,
     val card: CardSize,
@@ -61,7 +61,9 @@ data class ExcitementLevel(
 
 @Serializable data class CameraPlace(val position: List<Float>, val target: List<Float>)
 
-@Serializable data class HandPlace(val position: List<Float>, val tilt: Float)
+@Serializable data class HandPlace(
+    val position: List<Float>, val tilt: Float, val revealTilt: Float, val wrist: List<Float>,
+)
 
 @Serializable data class CardSize(val width: Float, val height: Float, val thickness: Float)
 
