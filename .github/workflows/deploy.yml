@@ -1,5 +1,6 @@
 # Tests the server and pushes it to the Dokku app `vankilapako` whenever server/ changes on main.
 # DOKKU_SSH_KEY is the key `vankilapako-github-deploy`, added on the server with `dokku ssh-keys:add`.
+# DOKKU_HOST is the server's host:port, and DOKKU_KNOWN_HOSTS its known_hosts line.
 name: Deploy server
 
 on:
@@ -41,9 +42,12 @@ jobs:
       - name: Push to Dokku
         env:
           DOKKU_SSH_KEY: ${{ secrets.DOKKU_SSH_KEY }}
+          DOKKU_HOST: ${{ secrets.DOKKU_HOST }}
+          DOKKU_KNOWN_HOSTS: ${{ secrets.DOKKU_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$DOKKU_SSH_KEY" > ~/.ssh/dokku && chmod 600 ~/.ssh/dokku
-          echo '<known_hosts line>' >> ~/.ssh/known_hosts
+          printf '%s\n' "$DOKKU_KNOWN_HOSTS" >> ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/dokku -o IdentitiesOnly=yes"
-          git push ssh://dokku@<host>:<port>/vankilapako HEAD:refs/heads/main
+          # Forced, so that a rewritten main deploys too.
+          git push --force "ssh://dokku@$DOKKU_HOST/vankilapako" HEAD:refs/heads/main

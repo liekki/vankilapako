@@ -32,7 +32,8 @@ folder with the downloaded key:
 
 The server runs as the Dokku app `vankilapako` at https://vankilapako.muhku.net.
 Pushing a change in `server/` to `main` on GitHub tests and deploys it
-(`.github/workflows/deploy.yml`).
+(`.github/workflows/deploy.yml`). The server's SSH address, port and host key are in
+the repository secrets `DOKKU_HOST` and `DOKKU_KNOWN_HOSTS`.
 
 To deploy by hand, add the remote once per clone, then push:
 
