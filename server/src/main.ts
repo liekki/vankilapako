@@ -42,10 +42,19 @@ const server = createApp({
 });
 server.listen(port, () => console.log(`Vankilapako server listening on port ${port}`));
 
+/** Less than the 30 seconds Dokku gives a stopping app. */
+const MAX_STOP_MS = 25_000;
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     clearInterval(reminders);
-    server.close(() => {
+    setTimeout(() => {
+      console.error("Stopped before everything was finished");
+      process.exit(1);
+    }, MAX_STOP_MS).unref();
+    server.close(async () => {
+      // Reminders are already marked as sent, so stopping now would lose them.
+      await push?.finished();
       store.close();
       process.exit(0);
     });

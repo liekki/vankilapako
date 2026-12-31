@@ -14,6 +14,7 @@ export class Push {
   readonly #store: Store;
   readonly #sender: Sender;
   readonly #now: () => Date;
+  readonly #sending = new Set<Promise<void>>();
 
   constructor(store: Store, sender: Sender, now: () => Date = () => new Date()) {
     this.#store = store;
@@ -34,7 +35,18 @@ export class Push {
     await this.#sendAll("escape", news.addresses.map((address) => ({ address, message })));
   }
 
-  async #sendAll(kind: Kind, letters: { address: string; message: Message }[]): Promise<void> {
+  /** Resolves when everything being sent has been sent or given up on. */
+  async finished(): Promise<void> {
+    await Promise.allSettled(this.#sending);
+  }
+
+  #sendAll(kind: Kind, letters: { address: string; message: Message }[]): Promise<void> {
+    const sending = this.#deliver(kind, letters).finally(() => this.#sending.delete(sending));
+    this.#sending.add(sending);
+    return sending;
+  }
+
+  async #deliver(kind: Kind, letters: { address: string; message: Message }[]): Promise<void> {
     const now = this.#now();
     const secondsToLive = Math.max(1, Math.floor((nextMidnight(now).getTime() - now.getTime()) / 1000));
     const quiet = String(isQuietTime(now));

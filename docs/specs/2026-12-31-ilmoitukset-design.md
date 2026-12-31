@@ -71,7 +71,7 @@ this request alone accepts a larger body, and they are never logged.
 
 The clock is checked every 30 seconds. From 18:00 to 21:00, anyone due who hasn't been reminded today is
 reminded, so a restart or deploy at 18:00 only delays it. If the first cell mate tries at 19:30, that brings it then. The date is saved before sending: a crash can lose a
-reminder but never repeat one.
+reminder but never repeat one. A server that is told to stop, as in a deploy, first finishes sending, for up to 25 seconds.
 
 Escape news is sent after the guess has been saved and answered, so FCM can't slow down or fail a guess. A
 temporary failure is tried once more. An address that FCM reports as gone is deleted.

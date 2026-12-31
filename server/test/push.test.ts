@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { generateKeyPairSync, verify } from "node:crypto";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { Fcm } from "../src/fcm.ts";
 import type { Notice, SendResult } from "../src/fcm.ts";
 import { isQuietTime, isReminderTime, reminderFor } from "../src/reminders.ts";
 import type { Facts } from "../src/reminders.ts";
+import { Store } from "../src/store.ts";
 import { BLACK, RED, repeat, startServer } from "./helpers.ts";
 
 type Server = Awaited<ReturnType<typeof startServer>>;
@@ -74,6 +78,14 @@ test("18:00 and the night follow Helsinki in summer and winter", () => {
   const quiet = (time: string) => isQuietTime(new Date(time));
   assert.deepEqual(["2026-12-30T19:59:59Z", "2026-12-30T20:00:00Z", "2026-12-31T05:59:59Z", "2026-12-31T06:00:00Z"].map(quiet), [false, true, true, false]);
 });
+
+async function freePort(): Promise<number> {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as AddressInfo;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
 
 class FakeSender {
   sent: { address: string; notice: Notice }[] = [];
@@ -237,6 +249,75 @@ test("a restart doesn't repeat reminders", async () => {
     await second.stop();
     assert.equal(sender.sent.length, 1);
   } finally {
+    rmSync(directory, { recursive: true });
+  }
+});
+
+test("stopping the server waits for news being sent", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  let sent = 0;
+  let signingIn = () => {};
+  const started = new Promise<void>((resolve) => (signingIn = resolve));
+  const google = createServer((req, res) => {
+    req.resume();
+    if (req.url !== "/token") {
+      sent++;
+      return void res.end("{}");
+    }
+    signingIn();
+    setTimeout(() => res.end(JSON.stringify({ access_token: "access", expires_in: 3600 })), 500);
+  });
+  await new Promise<void>((resolve) => google.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(google.address() as AddressInfo).port}`;
+  const serviceAccount = JSON.stringify({
+    project_id: "vankilapako",
+    client_email: "robot@example.com",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+    token_uri: `${url}/token`,
+  });
+  const directory = mkdtempSync(join(tmpdir(), "vankilapako-"));
+  const path = join(directory, "game.db");
+  // The escape is played here up to the last card, and that one by the real server process.
+  const store = new Store({ path, dealDeck: () => repeat(RED, 52) });
+  const [aino, vaino] = [store.createPlayer(), store.createPlayer()];
+  const [ainoId, vainoId] = [store.findPlayer(aino)!, store.findPlayer(vaino)!];
+  const block = store.createBlock(ainoId, "Aino");
+  assert.ok(typeof block === "object");
+  store.joinBlock(vainoId, block.code, "Väinö");
+  store.setPushAddress(vainoId, "android", "phone");
+  const { date } = store.today(ainoId);
+  for (let index = 0; index < 9; index++) store.guess(ainoId, { date, index, color: "red" });
+  store.close();
+
+  const port = await freePort();
+  const main = spawn(process.execPath, [fileURLToPath(new URL("../src/main.ts", import.meta.url))], {
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+      PORT: String(port),
+      DB_PATH: path,
+      FCM_URL: url,
+      FCM_SERVICE_ACCOUNT_BASE64: Buffer.from(serviceAccount).toString("base64"),
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const exited = once(main, "exit");
+  try {
+    await once(main.stdout!, "data"); // It is listening.
+    const res = await fetch(`http://127.0.0.1:${port}/v1/guess`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${aino}` },
+      body: JSON.stringify({ date, index: 9, color: "red" }),
+    });
+    assert.equal(((await res.json()) as any).state.status, "escaped");
+    await started;
+    main.kill("SIGTERM");
+    assert.deepEqual(await exited, [0, null]);
+    assert.equal(sent, 1);
+  } finally {
+    main.kill("SIGKILL");
+    google.closeAllConnections();
+    google.close();
     rmSync(directory, { recursive: true });
   }
 });
