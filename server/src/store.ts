@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { BLOCK_SCHEMA, Blocks } from "./blocks.ts";
+import type { Block, BlockError, Names } from "./blocks.ts";
 import { helsinkiDate, isoSeconds, nextMidnight } from "./day.ts";
 import { applyGuess, GOAL, parseCard, shuffledDeck } from "./rules.ts";
 import type { Card, Color, Status } from "./rules.ts";
@@ -29,6 +31,7 @@ export type StoreOptions = {
   path: string;
   now?: () => Date;
   dealDeck?: () => string[];
+  names?: Partial<Names>;
 };
 
 const SCHEMA = `
@@ -70,11 +73,13 @@ export class Store {
   readonly #db: DatabaseSync;
   readonly #now: () => Date;
   readonly #dealDeck: () => string[];
+  readonly #blocks: Blocks;
 
-  constructor({ path, now = () => new Date(), dealDeck = shuffledDeck }: StoreOptions) {
+  constructor({ path, now = () => new Date(), dealDeck = shuffledDeck, names }: StoreOptions) {
     this.#db = new DatabaseSync(path);
     this.#db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-    this.#db.exec(SCHEMA);
+    this.#db.exec(SCHEMA + BLOCK_SCHEMA);
+    this.#blocks = new Blocks(this.#db, names);
     this.#now = now;
     this.#dealDeck = dealDeck;
   }
@@ -149,6 +154,39 @@ export class Store {
     });
   }
 
+  block(playerId: number): Block | null {
+    return this.#transaction(() => this.#blocks.view(playerId, helsinkiDate(this.#now())));
+  }
+
+  findBlock(code: string): { name: string } | BlockError {
+    return this.#transaction(() => {
+      const block = this.#blocks.find(code);
+      return typeof block === "string" ? block : { name: block.name };
+    });
+  }
+
+  createBlock(playerId: number, name: string): Block | BlockError {
+    return this.#transaction(() => {
+      const now = this.#now();
+      const id = this.#blocks.create(playerId, name, now);
+      return typeof id === "string" ? id : this.#enterBlock(playerId, id, helsinkiDate(now));
+    });
+  }
+
+  joinBlock(playerId: number, code: string, name: string): Block | BlockError {
+    return this.#transaction(() => {
+      const now = this.#now();
+      const date = helsinkiDate(now);
+      const result = this.#blocks.join(playerId, code, name, now);
+      if (typeof result === "string") return result;
+      return result.joined ? this.#enterBlock(playerId, result.id, date) : this.#blocks.view(playerId, date)!;
+    });
+  }
+
+  leaveBlock(playerId: number): void {
+    this.#transaction(() => this.#blocks.leave(playerId));
+  }
+
   checkHealth(): void {
     this.#db.prepare("SELECT id FROM players LIMIT 1").get();
   }
@@ -167,13 +205,40 @@ export class Store {
     const existing = select.get(playerId, date);
     if (existing) return existing as GameRow;
 
-    const deck = this.#db
-      .prepare("INSERT INTO decks (date, cards) VALUES (?, ?)")
-      .run(date, this.#dealDeck().join(" "));
+    const blockId = this.#blocks.blockOf(playerId);
     this.#db
       .prepare("INSERT INTO games (player_id, date, deck_id) VALUES (?, ?, ?)")
-      .run(playerId, date, deck.lastInsertRowid);
+      .run(playerId, date, blockId === null ? this.#newDeck(date) : this.#blockDeck(blockId, date));
     return select.get(playerId, date) as GameRow;
+  }
+
+  #newDeck(date: string): number {
+    const { lastInsertRowid } = this.#db
+      .prepare("INSERT INTO decks (date, cards) VALUES (?, ?)")
+      .run(date, this.#dealDeck().join(" "));
+    return Number(lastInsertRowid);
+  }
+
+  /** The block's deck for the date, dealt on first use. */
+  #blockDeck(blockId: number, date: string): number {
+    const existing = this.#blocks.deckId(blockId, date);
+    if (existing !== null) return existing;
+    const deckId = this.#newDeck(date);
+    this.#blocks.setDeck(blockId, date, deckId);
+    return deckId;
+  }
+
+  /** Gives a new member the block's deck, unless they have already guessed today. */
+  #enterBlock(playerId: number, blockId: number, date: string): Block {
+    const untouched = this.#db
+      .prepare("SELECT 1 FROM games WHERE player_id = ? AND date = ? AND position = 0")
+      .get(playerId, date);
+    if (untouched) {
+      this.#db
+        .prepare("UPDATE games SET deck_id = ? WHERE player_id = ? AND date = ?")
+        .run(this.#blockDeck(blockId, date), playerId, date);
+    }
+    return this.#blocks.view(playerId, date)!;
   }
 
   #state(playerId: number, game: GameRow, now: Date): GameState {

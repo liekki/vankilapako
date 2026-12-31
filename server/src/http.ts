@@ -1,5 +1,7 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
+import { parseCode, parseName } from "./blocks.ts";
+import type { Block, BlockError } from "./blocks.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import type { GuessRequest, Store } from "./store.ts";
 
@@ -18,6 +20,8 @@ export type AppOptions = {
 export function createApp({ store, trustProxy = false, clock }: AppOptions): Server {
   const newPlayers = new RateLimiter(60, 60 / 3600, clock);
   const requests = new RateLimiter(20, 5, clock);
+  // New players are free to create, so guessing join codes is limited by address.
+  const codes = new RateLimiter(30, 1 / 60, clock);
 
   async function route(req: IncomingMessage): Promise<Reply> {
     const path = (req.url ?? "/").split("?")[0];
@@ -45,8 +49,42 @@ export function createApp({ store, trustProxy = false, clock }: AppOptions): Ser
           return { status: 200, body: { card, correct, state } };
         });
 
-      default:
-        return failure(404, "not_found");
+      case "GET /v1/block":
+        return asPlayer(req, (playerId) => ({ status: 200, body: { block: store.block(playerId) } }));
+
+      case "POST /v1/blocks":
+        return asPlayer(req, async (playerId) => {
+          const name = parseName(parseObject(await readBody(req))?.name);
+          if (!name) return failure(400, "invalid_request");
+          return blockReply(store.createBlock(playerId, name), 201);
+        });
+
+      case "POST /v1/blocks/join":
+        return asPlayer(req, async (playerId) => {
+          if (!codes.allow(clientAddress(req, trustProxy))) return failure(429, "rate_limited");
+          const body = parseObject(await readBody(req));
+          const name = parseName(body?.name);
+          if (!name || typeof body?.code !== "string") return failure(400, "invalid_request");
+          const code = parseCode(body.code);
+          return blockReply(code ? store.joinBlock(playerId, code, name) : "unknown_code");
+        });
+
+      case "POST /v1/block/leave":
+        return asPlayer(req, (playerId) => {
+          store.leaveBlock(playerId);
+          return { status: 200, body: { block: null } };
+        });
+
+      default: {
+        const typed = /^\/v1\/blocks\/([^/]+)$/.exec(path ?? "")?.[1];
+        if (req.method !== "GET" || typed === undefined) return failure(404, "not_found");
+        return asPlayer(req, () => {
+          if (!codes.allow(clientAddress(req, trustProxy))) return failure(429, "rate_limited");
+          const code = parseCode(typed);
+          const found = code ? store.findBlock(code) : "unknown_code";
+          return typeof found === "string" ? blockFailure(found) : { status: 200, body: found };
+        });
+      }
     }
   }
 
@@ -93,15 +131,23 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
   return size <= MAX_BODY_BYTES ? Buffer.concat(chunks).toString("utf8") : null;
 }
 
-function parseGuess(body: string | null): GuessRequest | null {
-  let value: unknown;
+const blockFailure = (error: BlockError) => failure(error === "unknown_code" ? 404 : 409, error);
+const blockReply = (result: Block | BlockError, status = 200): Reply =>
+  typeof result === "string" ? blockFailure(result) : { status, body: { block: result } };
+
+function parseObject(body: string | null): Record<string, unknown> | null {
   try {
-    value = JSON.parse(body ?? "");
+    const value: unknown = JSON.parse(body ?? "");
+    return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
   } catch {
     return null;
   }
-  if (typeof value !== "object" || value === null) return null;
-  const { date, index, color } = value as Record<string, unknown>;
+}
+
+function parseGuess(body: string | null): GuessRequest | null {
+  const value = parseObject(body);
+  if (!value) return null;
+  const { date, index, color } = value;
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   if (typeof index !== "number" || !Number.isInteger(index) || index < 0) return null;
   if (color !== "red" && color !== "black") return null;

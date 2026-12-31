@@ -36,3 +36,39 @@ test("responses match the shared examples", async () => {
     await short.stop();
   }
 });
+
+test("cell block responses match the shared examples", async () => {
+  const s = await startServer({
+    deck: [...repeat(RED, 7), BLACK, ...repeat(RED, 10)],
+    names: { blockName: () => "H1B", code: () => "K7M4XP" },
+  });
+  try {
+    const call = (token: string, path: string, body: unknown) => s.call("POST", path, { token, body });
+    const [aino, vaino, late] = [await s.newPlayer(), await s.newPlayer(), await s.newPlayer()];
+    check("block-none", (await s.call("GET", "/v1/block", { token: aino })).body);
+    await call(aino, "/v1/blocks", { name: "Aino" });
+    check("block-check", (await s.call("GET", "/v1/blocks/K7M4XP", { token: vaino })).body);
+    check("error-name-taken", (await call(vaino, "/v1/blocks/join", { code: "K7M4XP", name: "Aino" })).body);
+    check("error-unknown-code", (await call(vaino, "/v1/blocks/join", { code: "222222", name: "Aino" })).body);
+    check("error-already-in-block", (await call(aino, "/v1/blocks", { name: "Aino" })).body);
+
+    const join = async (name: string) => {
+      const token = await s.newPlayer();
+      await call(token, "/v1/blocks/join", { code: "K7M4XP", name });
+      return token;
+    };
+    const play = async (token: string, colors: string[]) => {
+      for (const [i, color] of colors.entries()) await s.guess(token, i, color);
+    };
+    await play(aino, [...repeat("red", 7), "red", "black", "black"]);
+    await call(vaino, "/v1/blocks/join", { code: "K7M4XP", name: "Väinö" });
+    await play(await join("Eetu"), repeat("red", 4));
+    await play(await join("Helmi"), [...repeat("red", 7), "black", "red", "red"]);
+    check("block", (await s.call("GET", "/v1/block", { token: aino })).body);
+
+    for (let i = 0; i < 16; i++) await join("Vanki" + "ABCDEFGHIJKLMNOP"[i]);
+    check("error-block-full", (await call(late, "/v1/blocks/join", { code: "K7M4XP", name: "Late" })).body);
+  } finally {
+    await s.stop();
+  }
+});

@@ -1,0 +1,33 @@
+{
+  "block": {
+    "name": "H1B",
+    "code": "K7M4XP",
+    "goal": 10,
+    "members": [
+      {
+        "name": "Aino",
+        "you": true,
+        "status": "out",
+        "bestStreak": 7
+      },
+      {
+        "name": "Väinö",
+        "you": false,
+        "status": "not_started",
+        "bestStreak": 0
+      },
+      {
+        "name": "Eetu",
+        "you": false,
+        "status": "playing",
+        "bestStreak": 4
+      },
+      {
+        "name": "Helmi",
+        "you": false,
+        "status": "escaped",
+        "bestStreak": 10
+      }
+    ]
+  }
+}
