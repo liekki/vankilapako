@@ -4,6 +4,7 @@ import SwiftUI
 struct GameOverlay: View {
     let model: GameModel
     let blocks: BlockModel
+    let push: PushModel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,24 +75,27 @@ struct GameOverlay: View {
             OpenBlockButton(blocks: blocks, enabled: true)
             Spacer()
             VStack(spacing: 14) {
-                if state.status == .escaped {
-                    Text("Vapaa!").font(.pixel(70)).foregroundStyle(Color.gold)
-                } else {
-                    Text("Kortit eivät enää riitä. Uusi yritys huomenna.").font(.pixel(32))
-                }
-                Text("Paot: \(state.escapes)").font(.pixel(30)).accessibilityIdentifier("escapes")
-                if let countdown = model.countdown {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text("Uusi pakka \(countdown.text(at: context.date))").font(.pixel(25))
+                VStack(spacing: 14) {
+                    if state.status == .escaped {
+                        Text("Vapaa!").font(.pixel(70)).foregroundStyle(Color.gold)
+                    } else {
+                        Text("Kortit eivät enää riitä. Uusi yritys huomenna.").font(.pixel(32))
+                    }
+                    Text("Paot: \(state.escapes)").font(.pixel(30)).accessibilityIdentifier("escapes")
+                    if let countdown = model.countdown {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text("Uusi pakka \(countdown.text(at: context.date))").font(.pixel(25))
+                        }
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("ending")
+                if push.available, blocks.block != nil { PushButton(push: push) }
             }
             .multilineTextAlignment(.center)
             .padding(20)
             .frame(maxWidth: .infinity)
             .background(Block(color: .night))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("ending")
         }
         .padding(.bottom, 24)
     }
@@ -192,5 +196,55 @@ struct GameOverlay: View {
         }
         .padding(20)
         .background(Block(color: .night))
+    }
+}
+
+private struct PushButton: View {
+    let push: PushModel
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if push.offline { Text("Ei yhteyttä").font(.pixel(20)).foregroundStyle(Color.caught) }
+            Button { Task { if await !push.toggle() { ApplePhone.shared.openSettings() } } } label: {
+                HStack(spacing: 12) {
+                    Group { if push.on { Text("Ilmoitukset: päällä") } else { Text("Ilmoitukset: pois") } }.font(.pixel(21))
+                    CheckBox(checked: push.on).frame(width: 22, height: 22)
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 46)
+                .background(Block(color: .steel))
+            }
+            .buttonStyle(.plain)
+            .disabled(push.busy)
+            .opacity(push.busy ? 0.4 : 1)
+            .accessibilityAddTraits(.isToggle)
+            .accessibilityIdentifier("push")
+        }
+        .onChange(of: push.offline) { _, offline in
+            if offline { AccessibilityNotification.Announcement(String(localized: "Ei yhteyttä")).post() }
+        }
+    }
+}
+
+/// A square of pixels, with a cross of pixels when checked.
+private struct CheckBox: View {
+    let checked: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let pixel = size.width / 11
+            func dot(_ x: Int, _ y: Int, _ side: Int, _ color: Color) {
+                let place = CGRect(x: Double(x) * pixel, y: Double(y) * pixel, width: Double(side) * pixel, height: Double(side) * pixel)
+                context.fill(Path(place), with: .color(color))
+            }
+            dot(0, 0, 11, .paper)
+            dot(1, 1, 9, .cardBlack)
+            guard checked else { return }
+            for i in 2...7 {
+                dot(i, i, 2, .gold)
+                dot(9 - i, i, 2, .gold)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

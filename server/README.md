@@ -19,14 +19,23 @@ tests.
 
 ## Notifications
 
-The server sends push notifications to Android phones through Firebase Cloud Messaging: a reminder at 18:00
+The server sends push notifications to Android phones through Firebase Cloud Messaging, and to iPhones through
+Apple Push Notification service (APNs): a reminder at 18:00
 Helsinki time to those who haven't tried today when a cell mate has, and news of escapes. `FCM_SERVICE_ACCOUNT_BASE64` holds the base64 of the JSON of a service account key
-from the Firebase console (Project settings, Service accounts). Without it nothing is sent. To set it, from the
+from the Firebase console (Project settings, Service accounts). Without it Android phones get nothing. To set it, from the
 folder with the downloaded key:
 
     ssh -p <port> dokku@<host> config:set vankilapako FCM_SERVICE_ACCOUNT_BASE64=$(base64 < key.json | tr -d '\n')
 
-`FCM_URL` points to a stand-in for Google's server in tests, and is refused in production.
+iPhones need a key for APNs, created at developer.apple.com under Certificates, Identifiers & Profiles, Keys. Its
+`.p8` file can be downloaded only once. Choose the production environment, or both, because TestFlight uses
+production. Without all three values iPhones get nothing. To set them, from the folder with the key:
+
+    ssh -p <port> dokku@<host> config:set vankilapako APNS_KEY_ID=<key id> APNS_TEAM_ID=<team id> \
+      APNS_KEY_BASE64=$(base64 < AuthKey_<key id>.p8 | tr -d '\n')
+
+`FCM_URL` and `APNS_URL` point to stand-ins for Google's and Apple's servers, and are refused in production. Debug
+builds of the iOS app need `APNS_URL=https://api.sandbox.push.apple.com`, Apple's own test service.
 
 ## Privacy pages and deletion
 

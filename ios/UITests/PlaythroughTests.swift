@@ -203,6 +203,48 @@ final class PlaythroughTests: XCTestCase {
         snapshot("16-in-a-block")
     }
 
+    /// Deck: twelve red cards. Only for a freshly installed build with PUSH=YES.
+    func testNotifications() async throws {
+        try await resetServer(deck: Self.escapeDeck)
+        launch()
+        try waitForTurn()
+        app.buttons["openBlock"].tap()
+        try waitFor(app.buttons["Perusta oma selliosasto"], "Perusta oma selliosasto", timeout: 5)
+        app.buttons["Perusta oma selliosasto"].tap()
+        try type("Aino", into: "name")
+        app.buttons["Valmis"].tap()
+        try see("Aino (sinä)")
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertFalse(question.exists, "Not before the dialog closes")
+        app.buttons["Sulje"].tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        snapshot("17-permission")
+        question.buttons.element(boundBy: question.buttons.count - 1).tap()
+        for turn in 1...10 {
+            try waitUntil("turn \(turn)", timeout: 15) {
+                app.staticTexts["streak"].label == "Putki \(turn - 1)/10" && app.buttons["red"].isEnabled
+            }
+            app.buttons["red"].tap()
+        }
+        let button = app.descendants(matching: .any)["push"]
+        try waitFor(button, "push", timeout: 15)
+        try waitUntil("notifications on") { button.label == "Ilmoitukset: päällä" }
+        snapshot("18-notifications-on")
+        button.tap()
+        try waitUntil("notifications off") { button.label == "Ilmoitukset: pois" }
+        snapshot("19-notifications-off")
+        button.tap()
+        try waitUntil("notifications on again") { button.label == "Ilmoitukset: päällä" }
+        try await control("stop")
+        button.tap()
+        try waitFor(app.staticTexts["Ei yhteyttä"], "Ei yhteyttä")
+        XCTAssertEqual(button.label, "Ilmoitukset: päällä")
+        snapshot("20-notifications-offline")
+        try await control("start")
+        launch()
+        try waitUntil("notifications on after a restart") { button.exists && button.label == "Ilmoitukset: päällä" }
+    }
+
     private func see(_ text: String) throws {
         let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         try waitFor(match, "No \(text) on screen", timeout: 10)

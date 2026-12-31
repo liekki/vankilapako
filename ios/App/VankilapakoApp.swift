@@ -6,6 +6,8 @@ import UIKit
 
 @main
 struct VankilapakoApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
     init() {
         if let font = Bundle.main.url(forResource: "Jersey10", withExtension: "ttf") {
             CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil)

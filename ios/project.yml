@@ -30,6 +30,12 @@ targets:
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Push notifications. Before changing this to YES, enable Push Notifications for the App ID in the
+        # Apple Developer account, or signing fails.
+        PUSH: "NO"
+        PUSH_ENTITLEMENTS_YES: Support/Push.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(PUSH_ENTITLEMENTS_$(PUSH))
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) PUSH_$(PUSH)
       configs:
         # Only debug builds may use unencrypted HTTP, for the local server.
         Debug: { INFOPLIST_FILE: Support/Debug-Info.plist }

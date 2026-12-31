@@ -5,6 +5,8 @@ struct GameView: View {
     @State private var scene: GameScene
     @State private var model: GameModel
     @State private var blocks: BlockModel
+    @State private var push: PushModel
+    @State private var enteredBlock = false
     @State private var veil = 0.0
     @State private var updates: EventSubscription?
     /// Resets also when the system interrupts the drag, and then `onEnded` isn't called.
@@ -20,6 +22,7 @@ struct GameView: View {
         let model = GameModel(api: api, tokens: tokens, stage: scene)
         _model = State(initialValue: model)
         _blocks = State(initialValue: BlockModel(api: api, tokens: tokens, onEntered: { await model.refresh() }))
+        _push = State(initialValue: PushModel(api: api, tokens: tokens, phone: ApplePhone.shared, store: DefaultsPushChoice()))
     }
 
     var body: some View {
@@ -41,7 +44,7 @@ struct GameView: View {
                     .gesture(swipe(width: geometry.size.width))
                     .onTapGesture { model.skipIntro() }
                     .accessibilityHidden(true)
-                GameOverlay(model: model, blocks: blocks)
+                GameOverlay(model: model, blocks: blocks, push: push)
                     .padding(.top, geometry.safeAreaInsets.top)
                     .padding(.bottom, geometry.safeAreaInsets.bottom)
             }
@@ -76,11 +79,21 @@ struct GameView: View {
         }
         .task(id: loadedDate) {
             // After the game has loaded, which may be as a new player, and when the day changes.
-            if loadedDate != nil { await blocks.refresh() }
+            guard loadedDate != nil else { return }
+            await blocks.refresh()
+            await push.registerAgain()
+        }
+        .onChange(of: blocks.step) { old, new in
+            if case .name = old, case .members = new { enteredBlock = true }
+        }
+        .onChange(of: mayAskAboutPush) { _, now in
+            if now { Task { await push.askOnce() } }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            ApplePhone.shared.clearNotifications()
             Task { await model.refresh() }
+            Task { await push.resumed() }
             if blocks.known { Task { await blocks.refresh() } }
         }
         .onChange(of: dragging) { _, dragging in
@@ -92,6 +105,11 @@ struct GameView: View {
 
     private var loadedDate: String? {
         model.phase == .loading || model.phase == .loadFailed ? nil : model.state?.date
+    }
+
+    /// Only in a block, as only cell mates bring notifications: after joining, or when a deck ends.
+    private var mayAskAboutPush: Bool {
+        blocks.step == nil && blocks.block != nil && (model.phase == .finished || enteredBlock)
     }
 
     private func swipe(width: Double) -> some Gesture {

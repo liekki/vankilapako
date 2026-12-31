@@ -136,7 +136,7 @@ them, tapping it opens the phone's settings. If turning on or off fails, the but
 - **PushModel**: the same states and rules as Android's, without UI or system dependencies.
 - **ApplePhone**: asks for permission, gets the phone's address from Apple within 10 seconds, and says whether
   notifications are allowed.
-- **An app delegate**: receives the address, shows nothing while the game is open, and clears old notifications
+- **An app delegate**: receives the address, and shows nothing while the game is open. Old notifications are cleared
   whenever the app becomes active.
 
 **The setting** `PUSH` in `ios/project.yml` is `NO` for now. Then the app is signed without the push entitlement, the

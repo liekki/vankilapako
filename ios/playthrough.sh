@@ -1,9 +1,13 @@
 #!/bin/bash
 # Plays the app in the simulator against a local server and saves screenshots to build/screenshots.
 # Usage: ./playthrough.sh [testEscape|testDeckRunsOut|testConnectionLost|testCellBlock|testOffline ...]   Needs Node 24 as `node`.
+# With PUSH=YES it plays testNotifications in a build that has push notifications.
 set -euo pipefail
 cd "$(dirname "$0")"
 DEVICE="${DEVICE:-iPhone 16}"
+PUSH="${PUSH:-NO}"
+BUILD=build
+[ "$PUSH" = NO ] || BUILD=build/push
 UDID=$(xcrun simctl list devices booted -j | node -e '
   const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
   const name = process.argv[1];
@@ -14,12 +18,15 @@ UDID=$(xcrun simctl list devices booted -j | node -e '
 ' "$DEVICE")
 DEST="${UDID:+platform=iOS Simulator,id=$UDID}"
 DEST="${DEST:-platform=iOS Simulator,name=$DEVICE}"
-XCODE=(xcodebuild -project Vankilapako.xcodeproj -scheme VankilapakoUITests -destination "$DEST" -derivedDataPath build)
+XCODE=(xcodebuild -project Vankilapako.xcodeproj -scheme VankilapakoUITests -destination "$DEST" -derivedDataPath "$BUILD" PUSH="$PUSH")
+[ "$PUSH" = NO ] || [ $# -gt 0 ] || set -- testNotifications
 [ $# -gt 0 ] || set -- testEscape testDeckRunsOut testConnectionLost testCellBlock testOffline
 
 xcodegen -c -q
 "${XCODE[@]}" build-for-testing -quiet
 mkdir -p build/screenshots
+# iOS asks about notifications only once per installation.
+if [ "$PUSH" = YES ] && [ -n "$UDID" ]; then xcrun simctl uninstall "$UDID" net.muhku.vankilapako; fi
 
 data=$(mktemp -d)
 fifo="$data/ports"

@@ -6,7 +6,7 @@ protocol Api {
     func guess(_ guess: Guess, token: String) async throws -> GuessResult
 }
 
-struct ApiClient: Api, BlockApi {
+struct ApiClient: Api, BlockApi, PushApi {
     #if DEBUG
     static let baseURL = URL(string: ProcessInfo.processInfo.environment["API_URL"] ?? "http://localhost:5055")!
     #else
@@ -60,6 +60,17 @@ struct ApiClient: Api, BlockApi {
     func leaveBlock(token: String) async throws {
         let _: BlockAnswer = try await send("POST", "v1/block/leave", token: token)
     }
+
+    func turnPushOn(address: String, token: String) async throws {
+        let body = try JSONEncoder().encode(["platform": "ios", "token": address])
+        let _: PushAnswer = try await send("PUT", "v1/push", token: token, body: body)
+    }
+
+    func turnPushOff(token: String) async throws {
+        let _: PushAnswer = try await send("DELETE", "v1/push", token: token)
+    }
+
+    private struct PushAnswer: Decodable { let on: Bool }
 
     private func enter(_ path: String, _ member: [String: String], token: String) async throws -> CellBlock {
         let answer: BlockAnswer = try await send("POST", path, token: token, body: JSONEncoder().encode(member))
