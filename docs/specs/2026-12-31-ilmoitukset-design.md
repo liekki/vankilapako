@@ -78,7 +78,7 @@ temporary failure is tried once more. An address that FCM reports as gone is del
 
 ### Setup
 
-`FCM_SERVICE_ACCOUNT` holds the service account's JSON, set with `dokku config:set`. Without it nothing is sent, and
+`FCM_SERVICE_ACCOUNT_BASE64` holds the service account's JSON in base64, set with `dokku config:set`. Without it nothing is sent, and
 the server logs that once at startup. `FCM_URL` points to a fake for tests and is refused in production.
 
 ## Android

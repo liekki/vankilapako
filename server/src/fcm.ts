@@ -35,11 +35,11 @@ export class Fcm {
     try {
       account = JSON.parse(serviceAccount);
     } catch {
-      throw new Error("FCM_SERVICE_ACCOUNT is not valid JSON"); // Without the value, which is secret.
+      throw new Error("The FCM service account is not valid JSON"); // Without the value, which is secret.
     }
     const text = (field: string): string => {
       const value = account[field];
-      if (typeof value !== "string" || !value) throw new Error(`FCM_SERVICE_ACCOUNT has no ${field}`);
+      if (typeof value !== "string" || !value) throw new Error(`The FCM service account has no ${field}`);
       return value;
     };
     this.#email = text("client_email");

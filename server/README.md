@@ -20,11 +20,11 @@ tests.
 ## Notifications
 
 The server sends push notifications to Android phones through Firebase Cloud Messaging: a reminder at 18:00
-Helsinki time to those who haven't tried today when a cell mate has, and news of escapes. `FCM_SERVICE_ACCOUNT` holds the JSON of a service account key
+Helsinki time to those who haven't tried today when a cell mate has, and news of escapes. `FCM_SERVICE_ACCOUNT_BASE64` holds the base64 of the JSON of a service account key
 from the Firebase console (Project settings, Service accounts). Without it nothing is sent. To set it, from the
 folder with the downloaded key:
 
-    ssh -p <port> dokku@<host> config:set --encoded vankilapako FCM_SERVICE_ACCOUNT=$(base64 < key.json | tr -d '\n')
+    ssh -p <port> dokku@<host> config:set vankilapako FCM_SERVICE_ACCOUNT_BASE64=$(base64 < key.json | tr -d '\n')
 
 `FCM_URL` points to a stand-in for Google's server in tests, and is refused in production.
 

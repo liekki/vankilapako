@@ -20,9 +20,11 @@ const store = new Store({ path, ...(testDeck && { dealDeck: () => testDeck }) })
 // Test-only: a stand-in for Google's server.
 const fcmUrl = process.env.FCM_URL;
 if (fcmUrl && production) throw new Error("FCM_URL must not be set in production");
-const serviceAccount = process.env.FCM_SERVICE_ACCOUNT;
+// Base64, because the JSON has quotes and line breaks.
+const encoded = process.env.FCM_SERVICE_ACCOUNT_BASE64;
+const serviceAccount = encoded && Buffer.from(encoded, "base64").toString("utf8");
 const push = serviceAccount ? new Push(store, new Fcm({ serviceAccount, url: fcmUrl })) : null;
-if (!push) console.log("FCM_SERVICE_ACCOUNT is not set, so no notifications are sent");
+if (!push) console.log("FCM_SERVICE_ACCOUNT_BASE64 is not set, so no notifications are sent");
 
 const report = (error: unknown) => console.error("Sending notifications failed:", error);
 const reminders = setInterval(() => push?.remind().catch(report), 30_000);
