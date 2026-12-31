@@ -13,7 +13,8 @@ emulator, with the voxel scene, all Finnish text and both endings.
 Not in v1: sound, notifications, other languages, cell blocks (shared decks for
 friend groups), accounts, leaderboards, store listings.
 
-Cell blocks are designed in `2026-12-31-selliosasto-design.md`.
+Cell blocks are designed in `2026-12-31-selliosasto-design.md`. Notifications are designed in
+`2026-12-31-ilmoitukset-design.md`.
 
 ## Decisions
 
