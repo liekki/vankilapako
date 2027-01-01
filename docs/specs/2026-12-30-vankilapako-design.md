@@ -51,7 +51,7 @@ These rules exist only on the server. The apps display server state.
     android/   Kotlin, Compose, Filament; Android 8+ (API 26)
     shared/    voxel models, palette, card pixel art, example API responses
 
-App ID on both platforms: `net.muhku.vankilapako`. Phones, portrait only.
+App ID: `net.muhku.vankilapako` on Android, `net.muhku.vankilapako.ios` on iPhone. Phones, portrait only.
 
 ## Server
 

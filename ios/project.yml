@@ -20,7 +20,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: net.muhku.vankilapako
+        PRODUCT_BUNDLE_IDENTIFIER: net.muhku.vankilapako.ios
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Vankilapako
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

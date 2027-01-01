@@ -5,7 +5,7 @@ import type { ClientHttp2Session } from "node:http2";
 import { tryTwice } from "./sender.ts";
 import type { Notice, Sender, SendResult } from "./sender.ts";
 
-const BUNDLE_ID = "net.muhku.vankilapako";
+const BUNDLE_ID = "net.muhku.vankilapako.ios";
 const TIMEOUT_MS = 10_000;
 /** An idle connection may be cut without either end noticing, so it is closed before that. */
 const IDLE_MS = 60_000;

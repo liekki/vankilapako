@@ -175,7 +175,7 @@ Real delivery to an iPhone can't be tested before Apple's key exists.
 
 For iPhone, in this order:
 
-1. In the friend's Apple account: enable Push Notifications for the App ID `net.muhku.vankilapako`, and create a key
+1. In the friend's Apple account: enable Push Notifications for the App ID `net.muhku.vankilapako.ios`, and create a key
    for the Apple Push Notifications service. Apple lets the key be downloaded only once.
 2. On the server: set the three `APNS_` values.
 3. In the app: change `PUSH` to `YES` and upload a new build.

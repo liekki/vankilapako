@@ -11,6 +11,9 @@ Needs Xcode 16 or newer and XcodeGen (`brew install xcodegen`). The Xcode projec
 - **Notifications:** `PUSH=YES ./playthrough.sh` tests the permission question and the button in a build with
   push. `xcrun simctl push` shows a simulated notification.
 
+**TestFlight:** `./testflight.sh` builds a release, signs it and uploads it. The comment at the top of the script says
+what it needs.
+
 Push notifications are off until `PUSH` in `project.yml` is `YES`. Before changing it, enable Push Notifications for
 the App ID in the Apple Developer account, or signing for a phone fails. The server's keys are described in
 [its README](../server/README.md#notifications).

@@ -68,7 +68,7 @@ test("talks to Apple the way it expects", async () => {
     assert.deepEqual(body, { aps: { alert: { title: "Hei", body: "Moi" }, sound: "default" } });
     assert.equal(headers[":method"], "POST");
     assert.equal(headers[":path"], "/3/device/aa");
-    assert.equal(headers["apns-topic"], "net.muhku.vankilapako");
+    assert.equal(headers["apns-topic"], "net.muhku.vankilapako.ios");
     assert.equal(headers["apns-push-type"], "alert");
     assert.equal(headers["apns-priority"], "10");
     assert.equal(headers["apns-expiration"], String(NOW / 1000 + 60));

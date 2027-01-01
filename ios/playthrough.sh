@@ -26,7 +26,7 @@ xcodegen -c -q
 "${XCODE[@]}" build-for-testing -quiet
 mkdir -p build/screenshots
 # iOS asks about notifications only once per installation.
-if [ "$PUSH" = YES ] && [ -n "$UDID" ]; then xcrun simctl uninstall "$UDID" net.muhku.vankilapako; fi
+if [ "$PUSH" = YES ] && [ -n "$UDID" ]; then xcrun simctl uninstall "$UDID" net.muhku.vankilapako.ios; fi
 
 data=$(mktemp -d)
 fifo="$data/ports"
