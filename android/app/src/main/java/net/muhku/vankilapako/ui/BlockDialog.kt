@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -59,6 +59,7 @@ import net.muhku.vankilapako.game.BlockInput
 import net.muhku.vankilapako.game.BlockModel
 import net.muhku.vankilapako.game.BlockProblem
 import net.muhku.vankilapako.game.BlockStep
+import net.muhku.vankilapako.game.BlockStep.Confirm
 import net.muhku.vankilapako.game.BlockUi
 import net.muhku.vankilapako.game.Member
 import net.muhku.vankilapako.game.MemberStatus
@@ -96,12 +97,12 @@ fun BlockDialog(blocks: BlockModel, scope: CoroutineScope) {
                 when (step) {
                     BlockStep.Start -> Start(ui, blocks, scope)
                     is BlockStep.Name -> Name(step, ui, blocks, scope)
-                    is BlockStep.Privacy -> Privacy(step.confirmingDelete, ui, blocks, scope)
+                    is BlockStep.Settings -> Settings(step.confirming, ui, blocks, scope)
                     BlockStep.Deleted -> {
                         BasicText(stringResource(R.string.deleted), style = pixelStyle(28).copy(textAlign = TextAlign.Center))
                         DialogButton(R.string.close_game, Colors.steel, true, blocks::close)
                     }
-                    is BlockStep.Members -> ui.block?.let { Members(it, step.confirmingLeave, ui, blocks, scope) }
+                    BlockStep.Members -> ui.block?.let { Members(it, blocks) }
                 }
             }
         }
@@ -115,39 +116,50 @@ private fun ColumnScope.Start(ui: BlockUi, blocks: BlockModel, scope: CoroutineS
         Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
         Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally,
     ) {
-        Heading(stringResource(R.string.join_with_code))
+        TitleBar(stringResource(R.string.join_with_code), !ui.busy, blocks::openSettings)
         Field(ui.code, blocks::typeCode, "code", stringResource(R.string.join_code), KeyboardCapitalization.Characters, submit)
         Problem(ui.problem)
         DialogButton(R.string.next, Colors.correct, !ui.busy && BlockInput.code(ui.code) != null, submit)
         BasicText(stringResource(R.string.or), style = pixelStyle(22))
         DialogButton(R.string.create_block, Colors.steel, !ui.busy, blocks::startCreating)
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            TextButton(R.string.privacy, !ui.busy, blocks::openPrivacy)
-            TextButton(R.string.close, true, blocks::close)
+        TextButton(R.string.close, true, blocks::close)
+    }
+}
+
+@Composable
+private fun ColumnScope.Settings(confirming: Confirm?, ui: BlockUi, blocks: BlockModel, scope: CoroutineScope) {
+    Column(
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally,
+    ) {
+        Heading(stringResource(R.string.settings))
+        when (confirming) {
+            Confirm.LEAVE -> Confirmation(R.string.confirm_leave, R.string.leave, ui, blocks) { scope.launch { blocks.leave() } }
+            Confirm.DELETE ->
+                Confirmation(R.string.confirm_delete, R.string.delete, ui, blocks) { scope.launch { blocks.deletePlayer() } }
+            null -> {
+                val context = LocalContext.current
+                if (ui.block != null) DialogButton(R.string.leave_block, Colors.steel, true, blocks::askToLeave)
+                DialogButton(R.string.privacy_policy, Colors.steel, true) {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + "/tietosuoja")))
+                    } catch (_: ActivityNotFoundException) {
+                        // A phone without a browser.
+                    }
+                }
+                DialogButton(R.string.delete_data, Colors.cardRed, true, blocks::askToDelete)
+                DialogButton(R.string.back, Colors.steel, true, blocks::back)
+            }
         }
     }
 }
 
 @Composable
-private fun Privacy(confirming: Boolean, ui: BlockUi, blocks: BlockModel, scope: CoroutineScope) {
-    Heading(stringResource(R.string.privacy))
-    if (confirming) {
-        BasicText(stringResource(R.string.confirm_delete), style = pixelStyle(24).copy(textAlign = TextAlign.Center))
-        Problem(ui.problem)
-        DialogButton(R.string.delete, Colors.cardRed, !ui.busy) { scope.launch { blocks.deletePlayer() } }
-        DialogButton(R.string.cancel, Colors.steel, !ui.busy, blocks::back)
-        return
-    }
-    val context = LocalContext.current
-    DialogButton(R.string.privacy_policy, Colors.steel, true) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + "/tietosuoja")))
-        } catch (_: ActivityNotFoundException) {
-            // A phone without a browser.
-        }
-    }
-    DialogButton(R.string.delete_data, Colors.cardRed, true, blocks::askToDelete)
-    TextButton(R.string.back, true, blocks::back)
+private fun Confirmation(question: Int, action: Int, ui: BlockUi, blocks: BlockModel, confirm: () -> Unit) {
+    BasicText(stringResource(question), style = pixelStyle(24).copy(textAlign = TextAlign.Center))
+    Problem(ui.problem)
+    DialogButton(action, Colors.cardRed, !ui.busy, confirm)
+    DialogButton(R.string.cancel, Colors.steel, !ui.busy, blocks::back)
 }
 
 @Composable
@@ -170,17 +182,10 @@ private fun ColumnScope.Name(step: BlockStep.Name, ui: BlockUi, blocks: BlockMod
 }
 
 @Composable
-private fun ColumnScope.Members(block: Block, confirming: Boolean, ui: BlockUi, blocks: BlockModel, scope: CoroutineScope) {
-    Heading(stringResource(R.string.block_title, block.name))
+private fun ColumnScope.Members(block: Block, blocks: BlockModel) {
+    TitleBar(stringResource(R.string.block_title, block.name), true, blocks::openSettings)
     Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
         block.members.forEach { MemberRow(it, block.goal) }
-    }
-    if (confirming) {
-        BasicText(stringResource(R.string.confirm_leave), style = pixelStyle(26).copy(textAlign = TextAlign.Center))
-        Problem(ui.problem)
-        DialogButton(R.string.leave, Colors.cardRed, !ui.busy) { scope.launch { blocks.leave() } }
-        DialogButton(R.string.cancel, Colors.steel, !ui.busy, blocks::back)
-        return
     }
     val spelled = block.code.toList().joinToString(" ")
     Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -193,11 +198,7 @@ private fun ColumnScope.Members(block: Block, confirming: Boolean, ui: BlockUi, 
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message)
         context.startActivity(Intent.createChooser(send, null))
     }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        TextButton(R.string.leave_block, true, blocks::askToLeave)
-        TextButton(R.string.privacy, true, blocks::openPrivacy)
-        TextButton(R.string.close, true, blocks::close)
-    }
+    DialogButton(R.string.close, Colors.steel, true, blocks::close)
 }
 
 @Composable
@@ -214,9 +215,22 @@ private fun MemberRow(member: Member, goal: Int) {
     }
 }
 
+/** The heading, with a gear in the corner for the settings. */
 @Composable
-private fun Heading(text: String) =
-    BasicText(text, Modifier.semantics { heading() }, pixelStyle(34).copy(textAlign = TextAlign.Center))
+private fun TitleBar(text: String, enabled: Boolean, openSettings: () -> Unit) = Box(Modifier.fillMaxWidth(), Alignment.Center) {
+    Heading(text, Modifier.padding(horizontal = 44.dp))
+    val label = stringResource(R.string.settings)
+    Box(
+        Modifier.align(Alignment.TopEnd).size(44.dp).testTag("settings")
+            .clickable(enabled, role = Role.Button, onClick = openSettings)
+            .semantics { contentDescription = label },
+        Alignment.Center,
+    ) { Gear(Modifier.size(27.dp)) }
+}
+
+@Composable
+private fun Heading(text: String, modifier: Modifier = Modifier) =
+    BasicText(text, modifier.semantics { heading() }, pixelStyle(34).copy(textAlign = TextAlign.Center))
 
 @Composable
 private fun Problem(problem: BlockProblem?) {
@@ -256,7 +270,7 @@ private fun Field(
 
 @Composable
 private fun DialogButton(text: Int, color: Color, enabled: Boolean, onClick: () -> Unit) =
-    BlockButton(stringResource(text), color, Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f), enabled, onClick = onClick)
+    BlockButton(stringResource(text), color, Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f), enabled, maxLines = 2, onClick = onClick)
 
 @Composable
 private fun TextButton(text: Int, enabled: Boolean, onClick: () -> Unit) = Box(

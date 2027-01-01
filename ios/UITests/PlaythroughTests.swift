@@ -168,6 +168,9 @@ final class PlaythroughTests: XCTestCase {
         try see("Väinö")
         snapshot("13-cell-block")
 
+        app.buttons["settings"].tap()
+        try waitFor(app.buttons["Poistu selliosastosta"], "Poistu selliosastosta", timeout: 5)
+        snapshot("20-settings")
         app.buttons["Poistu selliosastosta"].tap()
         try see("Haluatko varmasti poistua?")
         snapshot("14-leave")

@@ -87,7 +87,7 @@ class BlockModelTest {
         model.typeName("Aino ")
         model.submitName()
         assertEquals(listOf("check K7M4XP", "join K7M4XP Aino"), api.calls)
-        assertEquals(BlockStep.Members(), ui.step)
+        assertEquals(BlockStep.Members, ui.step)
         assertEquals(block, ui.block)
         assertEquals(1, entered)
     }
@@ -99,7 +99,7 @@ class BlockModelTest {
         answer(block)
         model.submitName()
         assertEquals(listOf("create Aino"), api.calls)
-        assertEquals(BlockStep.Members(), ui.step)
+        assertEquals(BlockStep.Members, ui.step)
     }
 
     @Test fun `problems are shown and typing clears them`() = runTest {
@@ -135,16 +135,19 @@ class BlockModelTest {
         model.typeName("Aino")
         answer(BlockRefused(BlockRefusal.ALREADY_IN_BLOCK), block)
         model.submitName()
-        assertEquals(BlockStep.Members(), ui.step)
+        assertEquals(BlockStep.Members, ui.step)
         assertNull(ui.problem)
         assertEquals(1, entered)
     }
 
     @Test fun `leaving asks first`() = runTest {
         openWith(block)
+        model.openSettings()
         model.askToLeave()
         model.back()
-        assertEquals(BlockStep.Members(), ui.step)
+        assertEquals(BlockStep.Settings(), ui.step)
+        model.back()
+        assertEquals(BlockStep.Members, ui.step)
         model.askToLeave()
         answer(ApiException.Unavailable(), Unit)
         model.leave()
@@ -156,15 +159,25 @@ class BlockModelTest {
         assertEquals(true, ui.known)
     }
 
+    @Test fun `being out of the block already ends the question about leaving`() = runTest {
+        openWith(block)
+        model.askToLeave()
+        answer(null)
+        model.refresh()
+        assertEquals(BlockStep.Settings(), ui.step)
+        model.back()
+        assertEquals(BlockStep.Start, ui.step)
+    }
+
     @Test fun `deleting asks first and then closes the game`() = runTest {
         openWith(block)
-        model.openPrivacy()
+        model.openSettings()
         model.askToDelete()
         model.back()
-        assertEquals(BlockStep.Privacy(), ui.step)
+        assertEquals(BlockStep.Settings(), ui.step)
         model.back()
-        assertEquals(BlockStep.Members(), ui.step)
-        model.openPrivacy()
+        assertEquals(BlockStep.Members, ui.step)
+        model.openSettings()
         model.askToDelete()
         answer(ApiException.Unavailable(), Unit)
         model.deletePlayer()
@@ -184,19 +197,19 @@ class BlockModelTest {
 
     @Test fun `deleting a player who is already gone succeeds`() = runTest {
         openWith(null)
-        model.openPrivacy()
+        model.openSettings()
         answer(ApiException.Unauthorized())
         model.deletePlayer()
         assertEquals(BlockStep.Deleted, ui.step)
         assertNull(tokens.token)
     }
 
-    @Test fun `a late answer doesn't close the privacy page`() = runTest {
+    @Test fun `a late answer doesn't close the settings`() = runTest {
         openWith(null)
-        model.openPrivacy()
+        model.openSettings()
         answer(block)
         model.refresh()
-        assertEquals(BlockStep.Privacy(), ui.step)
+        assertEquals(BlockStep.Settings(), ui.step)
     }
 
     @Test fun `an answer from before a change is ignored`() = runTest {

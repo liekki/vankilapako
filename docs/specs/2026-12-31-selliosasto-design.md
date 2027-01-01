@@ -119,8 +119,10 @@ its look doesn't change, so it doesn't flicker on every guess. It isn't shown du
   selliosasto".
 - **name:** the block's name when joining, "Mikä on nimesi?", the field and "Valmis", which is disabled
   until the name is valid. If the name is taken, the text stays in the field.
-- **block:** the title, the list of cell mates, the code, "Jaa koodi" and "Poistu selliosastosta", which asks
-  "Haluatko varmasti poistua?" first. The list scrolls; the code stays visible at the bottom.
+- **block:** the title, the list of cell mates, the code, "Jaa koodi" and "Sulje". The list scrolls; the code stays visible at the bottom.
+- **settings:** "Asetukset", from a gear in the corner: "Poistu selliosastosta", which asks "Haluatko varmasti
+  poistua?" first, and on Android the privacy policy and "Poista tietoni". On Android the gear is also in the
+  choose view.
 - "Sulje" and the Android back button close it. Nothing is lost if a request fails: it shows "Ei yhteyttä"
   and the same button tries again. While a request runs, buttons are disabled.
 - `already_in_block` fetches and shows the current block.
@@ -149,6 +151,7 @@ its look doesn't change, so it doesn't flicker on every guess. It isn't shown du
 | Code | Liittymiskoodi |
 | Share | Jaa koodi |
 | Shared message | Liity selliosastooni H1B Vankilapako-pelissä! Koodi: K7M4XP |
+| Settings | Asetukset |
 | Leave | Poistu selliosastosta |
 | Confirm leaving | Haluatko varmasti poistua? |
 | Confirm / cancel | Poistu / Peruuta |

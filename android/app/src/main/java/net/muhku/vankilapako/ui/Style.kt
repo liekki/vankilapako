@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,6 +74,7 @@ fun BlockButton(
     enabled: Boolean = true,
     lit: Boolean = false,
     arrow: Arrow? = null,
+    maxLines: Int = 1,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -87,7 +90,7 @@ fun BlockButton(
         Alignment.CenterVertically,
     ) {
         if (arrow == Arrow.LEFT) ArrowHead(arrow)
-        BasicText(text, style = pixelStyle(26), maxLines = 1)
+        BasicText(text, style = pixelStyle(26).copy(textAlign = TextAlign.Center), maxLines = maxLines)
         if (arrow == Arrow.RIGHT) ArrowHead(arrow)
     }
 }
@@ -96,4 +99,28 @@ fun BlockButton(
 private fun ArrowHead(arrow: Arrow) = androidx.compose.foundation.Canvas(Modifier.size(10.dp, 12.dp)) {
     val (tip, base) = if (arrow == Arrow.LEFT) 0f to size.width else size.width to 0f
     drawPath(Path().apply { moveTo(tip, size.height / 2); lineTo(base, 0f); lineTo(base, size.height); close() }, Colors.paper)
+}
+
+private val GEAR = listOf(
+    "...###...",
+    ".#.###.#.",
+    "..#####..",
+    "###...###",
+    "###...###",
+    "###...###",
+    "..#####..",
+    ".#.###.#.",
+    "...###...",
+)
+
+/** Drawn in pixels, as the font has no gear. */
+@Composable
+fun Gear(modifier: Modifier) = androidx.compose.foundation.Canvas(modifier) {
+    val pixel = size.width / GEAR.size
+    GEAR.forEachIndexed { y, row ->
+        row.forEachIndexed { x, c ->
+            // A little overlap hides the seams between pixels.
+            if (c == '#') drawRect(Colors.paper, Offset(x * pixel, y * pixel), Size(pixel + 0.5f, pixel + 0.5f))
+        }
+    }
 }

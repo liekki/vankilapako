@@ -39,7 +39,7 @@
     <string name="confirm_leave">Haluatko varmasti poistua?</string>
     <string name="leave">Poistu</string>
     <string name="cancel">Peruuta</string>
-    <string name="privacy">Tietosuoja</string>
+    <string name="settings">Asetukset</string>
     <string name="privacy_policy">Lue tietosuojaseloste</string>
     <string name="delete_data">Poista tietoni</string>
     <string name="confirm_delete">Poistetaanko pelaajasi, arvauksesi, pakosi ja paikkasi selliosastossa? Tätä ei voi perua.</string>

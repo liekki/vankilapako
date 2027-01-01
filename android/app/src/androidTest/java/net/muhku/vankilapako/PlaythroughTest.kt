@@ -134,6 +134,7 @@ class PlaythroughTest {
         launch()
         waitForTurn()
         find("openBlock").click()
+        see("Perusta oma selliosasto")
         snapshot("11-join-or-create")
         tapText("Perusta oma selliosasto")
         find("name").text = "aino"
@@ -149,6 +150,9 @@ class PlaythroughTest {
         see("Väinö")
         snapshot("13-cell-block")
 
+        find("settings").click()
+        see("Poistu selliosastosta")
+        snapshot("20-settings")
         tapText("Poistu selliosastosta")
         see("Haluatko varmasti poistua?")
         snapshot("14-leave")
@@ -186,7 +190,7 @@ class PlaythroughTest {
         waitForTurn()
         val before = KeystoreTokenStore(context).load()
         find("openBlock").click()
-        tapText("Tietosuoja")
+        find("settings").click()
         see("Lue tietosuojaseloste")
         snapshot("17-privacy")
         tapText("Poista tietoni")

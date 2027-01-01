@@ -99,8 +99,8 @@ the address above. You can complain to the Finnish Data Protection Ombudsman: <a
 const deletionFi = ({ name, email }: Parts) => page("fi", "Vankilapako: poista tietosi", `
 <p><a href="/delete-data" hreflang="en">In English</a></p>
 <h2>Android-pelissä</h2>
-<p>Avaa Selliosasto-ikkuna pelin yläreunasta, valitse <strong>Tietosuoja</strong> ja <strong>Poista tietoni</strong>.
-Tiedot poistetaan heti.</p>
+<p>Avaa Selliosasto-ikkuna pelin yläreunasta ja asetukset ikkunan kulman rattaasta. Valitse <strong>Poista
+tietoni</strong>. Tiedot poistetaan heti.</p>
 <h2>Ilman peliä</h2>
 <p>Lähetä sähköpostia osoitteeseen ${email}. Kerro nimesi selliosastossa ja osaston liittymiskoodi, jotta oikea
 pelaaja löytyy. Pyyntö käsitellään viimeistään kuukaudessa.</p>
@@ -114,8 +114,8 @@ IP-osoite voi säilyä palvelimen teknisissä lokeissa, kunnes ne poistuvat.</p>
 const deletionEn = ({ name, email }: Parts) => page("en", "Vankilapako: delete your data", `
 <p><a href="/poista-tiedot" hreflang="fi">Suomeksi</a></p>
 <h2>In the Android game</h2>
-<p>Open the cell block window (<em>Selliosasto</em>) at the top of the game, then choose <strong>Tietosuoja</strong>
-and <strong>Poista tietoni</strong>. The data is deleted at once.</p>
+<p>Open the cell block window (<em>Selliosasto</em>) at the top of the game, then the settings from the gear in
+its corner. Choose <strong>Poista tietoni</strong>. The data is deleted at once.</p>
 <h2>Without the game</h2>
 <p>Send an email to ${email}. Include your name in the cell block and the block's join code, so that the right player can
 be found. Requests are handled within a month.</p>

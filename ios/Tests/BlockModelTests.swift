@@ -60,7 +60,7 @@ final class BlockModelTests: XCTestCase {
         model.name = "Aino "
         await model.submitName()
         XCTAssertEqual(api.calls, ["check K7M4XP", "join K7M4XP Aino"])
-        XCTAssertEqual(model.step, .members(confirmingLeave: false))
+        XCTAssertEqual(model.step, .members)
         XCTAssertEqual(model.block, block)
         XCTAssertEqual(entered, 1)
     }
@@ -72,7 +72,7 @@ final class BlockModelTests: XCTestCase {
         api.answers = [.success(block)]
         await model.submitName()
         XCTAssertEqual(api.calls, ["create Aino"])
-        XCTAssertEqual(model.step, .members(confirmingLeave: false))
+        XCTAssertEqual(model.step, .members)
     }
 
     func testProblemsAreShownAndTypingClearsThem() async {
@@ -108,16 +108,19 @@ final class BlockModelTests: XCTestCase {
         model.name = "Aino"
         api.answers = [.failure(BlockRefusal.alreadyInBlock), .success(block)]
         await model.submitName()
-        XCTAssertEqual(model.step, .members(confirmingLeave: false))
+        XCTAssertEqual(model.step, .members)
         XCTAssertNil(model.problem)
         XCTAssertEqual(entered, 1)
     }
 
     func testLeavingAsksFirst() async {
         await openWith(block)
+        model.openSettings()
         model.askToLeave()
         model.back()
-        XCTAssertEqual(model.step, .members(confirmingLeave: false))
+        XCTAssertEqual(model.step, .settings(confirmingLeave: false))
+        model.back()
+        XCTAssertEqual(model.step, .members)
         model.askToLeave()
         api.answers = [.failure(ApiError.unavailable), .success(nil)]
         await model.leave()

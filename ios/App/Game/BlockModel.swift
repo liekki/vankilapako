@@ -16,7 +16,9 @@ final class BlockModel {
         case start
         /// Asks for a name. Without a target, a new block is created.
         case name(Target?)
-        case members(confirmingLeave: Bool)
+        case members
+        /// For now only leaving the block.
+        case settings(confirmingLeave: Bool)
     }
 
     enum Problem { case offline, unknownCode, nameTaken, blockFull }
@@ -61,7 +63,7 @@ final class BlockModel {
         code = ""
         name = ""
         problem = nil
-        step = block == nil ? .start : .members(confirmingLeave: false)
+        step = block == nil ? .start : .members
         await refresh()
     }
 
@@ -74,7 +76,7 @@ final class BlockModel {
         problem = nil
         switch step {
         case .name: step = .start
-        case .members(confirmingLeave: true): step = .members(confirmingLeave: false)
+        case .settings(let confirming): step = confirming ? .settings(confirmingLeave: false) : .members
         default: step = nil
         }
     }
@@ -106,9 +108,14 @@ final class BlockModel {
         await onEntered()
     }
 
+    func openSettings() {
+        problem = nil
+        step = .settings(confirmingLeave: false)
+    }
+
     func askToLeave() {
         problem = nil
-        step = .members(confirmingLeave: true)
+        step = .settings(confirmingLeave: true)
     }
 
     func leave() async {
@@ -122,8 +129,8 @@ final class BlockModel {
         block = latest
         switch step {
         case nil: break
-        case .members: if latest == nil { step = .start }
-        default: if latest != nil { step = .members(confirmingLeave: false) }
+        case .members, .settings: if latest == nil { step = .start }
+        default: if latest != nil { step = .members }
         }
     }
 

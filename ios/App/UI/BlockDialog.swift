@@ -33,7 +33,8 @@ struct BlockDialog: View {
             switch blocks.step {
             case .start: start
             case .name(let target): name(target)
-            case .members(let confirming): if let block = blocks.block { members(block, confirming) }
+            case .members: if let block = blocks.block { members(block) }
+            case .settings(let confirming): settings(confirming)
             case nil: EmptyView()
             }
         }
@@ -88,35 +89,49 @@ struct BlockDialog: View {
     }
 
     @ViewBuilder
-    private func members(_ block: CellBlock, _ confirming: Bool) -> some View {
+    private func members(_ block: CellBlock) -> some View {
         heading(Text("SELLIOSASTO \(block.name)"))
+            .padding(.horizontal, 44)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .overlay(alignment: .topTrailing) {
+                Button { blocks.openSettings() } label: {
+                    Gear().fill(Color.paper).frame(width: 27, height: 27)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Asetukset")
+                .accessibilityIdentifier("settings")
+            }
         FittingScroll {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(block.members, id: \.name) { row($0, goal: block.goal) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        if confirming {
-            Text("Haluatko varmasti poistua?").font(.pixel(26))
+        VStack(spacing: 0) {
+            Text("Liittymiskoodi").font(.pixel(20))
+            Text(block.code).font(.pixel(44)).foregroundStyle(Color.gold)
+                .speechSpellsOutCharacters()
+                .accessibilityIdentifier("blockCode")
+        }
+        ShareLink(item: String(localized: "Liity selliosastooni \(block.name) Vankilapako-pelissä! Koodi: \(block.code)")) {
+            Text("Jaa koodi").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(BlockButton(color: .correct))
+        action("Sulje", .steel, always: true) { blocks.close() }
+    }
+
+    @ViewBuilder
+    private func settings(_ confirmingLeave: Bool) -> some View {
+        heading(Text("Asetukset"))
+        if confirmingLeave {
+            Text("Haluatko varmasti poistua?").font(.pixel(24))
             problem
             action("Poistu", .cardRed) { await blocks.leave() }
             action("Peruuta", .steel) { blocks.back() }
         } else {
-            VStack(spacing: 0) {
-                Text("Liittymiskoodi").font(.pixel(20))
-                Text(block.code).font(.pixel(44)).foregroundStyle(Color.gold)
-                    .speechSpellsOutCharacters()
-                    .accessibilityIdentifier("blockCode")
-            }
-            ShareLink(item: String(localized: "Liity selliosastooni \(block.name) Vankilapako-pelissä! Koodi: \(block.code)")) {
-                Text("Jaa koodi").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(BlockButton(color: .correct))
-            HStack {
-                plain("Poistu selliosastosta") { blocks.askToLeave() }
-                Spacer()
-                plain("Sulje") { blocks.close() }
-            }
+            action("Poistu selliosastosta", .steel) { blocks.askToLeave() }
+            action("Takaisin", .steel) { blocks.back() }
         }
     }
 
@@ -168,9 +183,9 @@ struct BlockDialog: View {
     }
 
     private func action(
-        _ title: LocalizedStringKey, _ color: Color, enabled: Bool = true, _ work: @escaping () async -> Void
+        _ title: LocalizedStringKey, _ color: Color, enabled: Bool = true, always: Bool = false, _ work: @escaping () async -> Void
     ) -> some View {
-        let usable = enabled && !blocks.busy
+        let usable = always || (enabled && !blocks.busy)
         return Button { Task { await work() } } label: { Text(title).frame(maxWidth: .infinity) }
             .buttonStyle(BlockButton(color: color))
             .disabled(!usable)

@@ -27,6 +27,33 @@ struct BlockButton: ButtonStyle {
     }
 }
 
+/// Drawn in pixels, as the font has no gear.
+struct Gear: Shape {
+    private static let rows = [
+        "...###...",
+        ".#.###.#.",
+        "..#####..",
+        "###...###",
+        "###...###",
+        "###...###",
+        "..#####..",
+        ".#.###.#.",
+        "...###...",
+    ]
+
+    func path(in rect: CGRect) -> Path {
+        let pixel = rect.width / CGFloat(Self.rows.count)
+        return Path { path in
+            for (y, row) in Self.rows.enumerated() {
+                for (x, c) in row.enumerated() where c == "#" {
+                    // A little overlap hides the seams between pixels.
+                    path.addRect(CGRect(x: rect.minX + CGFloat(x) * pixel, y: rect.minY + CGFloat(y) * pixel, width: pixel + 0.3, height: pixel + 0.3))
+                }
+            }
+        }
+    }
+}
+
 extension Font {
     static func pixel(_ size: CGFloat) -> Font {
         .custom("Jersey 10", size: size, relativeTo: .body)

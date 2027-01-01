@@ -7,7 +7,7 @@
     "Väärin! Takaisin alkuun." : {}, "Yritä uudelleen" : {}, "Ohita" : {}, "Ladataan" : {},
     "%@ %@. %@ Putki %lld." : {}, "hertta" : {}, "ruutu" : {}, "pata" : {}, "risti" : {},
     "ässä" : {}, "jätkä" : {}, "rouva" : {}, "kuningas" : {},
-    "Liity selliosastoon" : {}, "SELLIOSASTO %@" : {}, "Liity koodilla" : {}, "Jatka" : {}, "Valmis" : {}, "Sulje" : {}, "tai" : {}, "Perusta oma selliosasto" : {}, "Mikä on nimesi?" : {}, "2–8 kirjainta" : {}, "%@ (sinä)" : {}, "Ei ole vielä yrittänyt" : {}, "Pako kesken, paras putki %lld/%lld" : {}, "Jäi kiinni tasolla %lld" : {}, "Karkasi!" : {}, "Liittymiskoodi" : {}, "Jaa koodi" : {}, "Liity selliosastooni %@ Vankilapako-pelissä! Koodi: %@" : {}, "Poistu selliosastosta" : {}, "Haluatko varmasti poistua?" : {}, "Poistu" : {}, "Peruuta" : {}, "Koodilla ei löydy selliosastoa" : {}, "Nimi on jo käytössä" : {}, "Selliosasto on täynnä" : {}
+    "Liity selliosastoon" : {}, "SELLIOSASTO %@" : {}, "Liity koodilla" : {}, "Jatka" : {}, "Valmis" : {}, "Sulje" : {}, "tai" : {}, "Perusta oma selliosasto" : {}, "Mikä on nimesi?" : {}, "2–8 kirjainta" : {}, "%@ (sinä)" : {}, "Ei ole vielä yrittänyt" : {}, "Pako kesken, paras putki %lld/%lld" : {}, "Jäi kiinni tasolla %lld" : {}, "Karkasi!" : {}, "Liittymiskoodi" : {}, "Jaa koodi" : {}, "Liity selliosastooni %@ Vankilapako-pelissä! Koodi: %@" : {}, "Poistu selliosastosta" : {}, "Haluatko varmasti poistua?" : {}, "Poistu" : {}, "Asetukset" : {}, "Takaisin" : {}, "Peruuta" : {}, "Koodilla ei löydy selliosastoa" : {}, "Nimi on jo käytössä" : {}, "Selliosasto on täynnä" : {}
   },
   "version" : "1.0"
 }
